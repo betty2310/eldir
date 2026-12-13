@@ -8,7 +8,6 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gnss_link::session::{self, Session};
@@ -35,16 +34,13 @@ use super::sidebar::{self, SidebarState};
 use super::tab::{self, DropHint, Mode, OpenReceiver, OpenTab};
 use super::toasts::{self, Toasts};
 use super::update::{self, CheckResult, Updater};
-use super::{about, empty_state, settings_dialog, status_bar};
+use super::{about, empty_state, mascot, settings_dialog, status_bar};
 use crate::cli::Options;
 use crate::harness::Bench;
 use crate::panels::{Group, PanelId};
 use crate::settings;
 use crate::theme::{self, icons, palette};
 use crate::widgets::format::byte_count;
-
-// The mascot alone, with no tile, at three times its size in the title bar.
-const APP_ICON: &[u8] = include_bytes!("../../assets/title-icon.png");
 
 // The items of the menus, and About in the app menu of macOS (`main.rs`).
 actions!(
@@ -108,7 +104,14 @@ pub struct Workspace {
     toolbar_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Where the pointer took the toolbar, from its top left corner.
     toolbar_grab: Point<Pixels>,
-    icon: Arc<Image>,
+    /// When the mascot of the start page started to fly.
+    flight_start: Instant,
+    /// Whether the timer of the mascot runs. It runs only while the start
+    /// page shows in the active window, as each step draws the window.
+    flying: bool,
+    flight: Option<Task<()>>,
+    _visibility: Subscription,
+    _activation: Subscription,
     _appearance: Subscription,
     _updater: Subscription,
     _update_checks: Subscription,
@@ -161,7 +164,21 @@ impl Workspace {
             toolbar_at: None,
             toolbar_bounds: Rc::default(),
             toolbar_grab: Point::default(),
-            icon: Arc::new(Image::from_bytes(ImageFormat::Png, APP_ICON.to_vec())),
+            flight_start: Instant::now(),
+            flying: false,
+            flight: None,
+            // Draw again when the window shows again or becomes active, so
+            // that the mascot flies again.
+            _visibility: cx.observe_window_visibility(window, |_, visibility, _, cx| {
+                if visibility.is_visible() {
+                    cx.notify();
+                }
+            }),
+            _activation: cx.observe_window_activation(window, |_, window, cx| {
+                if window.is_window_active() {
+                    cx.notify();
+                }
+            }),
             // Follow the light or dark mode of the system when the settings
             // say so.
             _appearance: cx
@@ -264,6 +281,43 @@ impl Workspace {
         // saved receivers open, the saved layout keeps the others.
         self.save_layout_soon = None;
         true
+    }
+
+    /// The steps that the mascot of the start page has flown.
+    fn mascot_steps(&self) -> u64 {
+        (self.flight_start.elapsed().as_millis() / empty_state::MASCOT_STEP.as_millis()) as u64
+    }
+
+    /// Draws the start page again at each step of the mascot, so that it
+    /// flies. The timer stops when a receiver opens or the window is hidden
+    /// or no longer active, and the next draw of the start page starts it
+    /// again.
+    fn fly_mascot(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.flying || !mascot_can_fly(window) {
+            return;
+        }
+        self.flying = true;
+        let start = self.flight_start;
+        self.flight = Some(cx.spawn_in(window, async move |this, cx| {
+            loop {
+                // Wake at the start of the next step, so that each draw
+                // moves the mascot.
+                let next =
+                    (start.elapsed().as_millis() / empty_state::MASCOT_STEP.as_millis() + 1) as u32;
+                let wait = (empty_state::MASCOT_STEP * next).saturating_sub(start.elapsed());
+                cx.background_executor().timer(wait).await;
+                let flies = this.update_in(cx, |this, window, cx| {
+                    this.flying = this.open.is_empty() && mascot_can_fly(window);
+                    if this.flying {
+                        cx.notify();
+                    }
+                    this.flying
+                });
+                if !matches!(flies, Ok(true)) {
+                    break;
+                }
+            }
+        }));
     }
 
     /// Saves the panes half a second after the newest change. Closing the
@@ -1051,6 +1105,11 @@ fn clock(seconds: u64) -> String {
     }
 }
 
+/// Whether the user can see the window and works in it.
+fn mascot_can_fly(window: &Window) -> bool {
+    window.is_visible() && window.is_window_active()
+}
+
 fn dot(color: Hsla) -> Div {
     div().size(px(7.)).flex_shrink_0().rounded_full().bg(color)
 }
@@ -1092,7 +1151,6 @@ impl Render for Workspace {
         let brand = palette(cx).brand;
         let (background, foreground) = (theme.background, theme.foreground);
         let font = theme::body_font(theme.font_family.clone(), cx);
-        let icon = self.icon.clone();
         // gpui-component paints its title bar with a gradient. Zed paints
         // one flat `title_bar.background`, and so does this app.
         let title_bar = TitleBar::new().bg(theme.title_bar).child(
@@ -1121,7 +1179,7 @@ impl Render for Workspace {
                         .flex_shrink_0()
                         .gap_1p5()
                         .pl_2()
-                        .child(img(icon).h(px(20.)).w(px(26.)))
+                        .child(mascot::title_bar_icon())
                         .child(
                             h_flex()
                                 .font_weight(FontWeight::BOLD)
@@ -1207,10 +1265,12 @@ impl Render for Workspace {
                             .label("Open recording")
                             .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
                     );
+                self.fly_mascot(window, cx);
                 div().flex_1().min_h_0().child(empty_state::render(
                     "No receiver yet",
                     "Plug in a ZED-F9P or ZED-F9K by USB, or open a .ubx recording.",
                     actions,
+                    Some(self.mascot_steps()),
                     cx,
                 ))
             }

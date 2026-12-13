@@ -1,18 +1,25 @@
 //! The view when there is nothing to show. A pixel scene of satellites on
 //! their orbits above a receiver on Earth fills the background, in the
-//! colors of the theme, so it fits light and dark. One satellite is the
-//! mascot, our cat as a small GNSS satellite, in its own colors. A short
-//! note and its actions sit on top.
+//! colors of the theme, so it fits light and dark. The mascot, our cat as
+//! a small GNSS satellite, can fly over the satellites in its own colors. A
+//! short note and its actions sit on top.
 
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::*;
 
+use super::mascot;
 use crate::theme::palette;
 
 /// The size of one pixel of the stars, orbits, and Earth.
 const PIXEL: f32 = 4.;
 /// The size of one pixel of the satellites and the receiver.
 const SPRITE_PIXEL: f32 = 5.;
+/// The time of one step of the mascot. Each step moves it by one pixel of
+/// the scene, so each draw of the scene shows a change. A draw costs some
+/// CPU, so the steps are slow.
+pub const MASCOT_STEP: std::time::Duration = std::time::Duration::from_millis(250);
+/// The mascot moves up and down by one pixel each `BOB` steps.
+const BOB: [f32; 4] = [0., 1., 2., 1.];
 
 /// `P` and `p` solar panel cells, `B` body, `b` body shade, `-` strut,
 /// `A` antenna.
@@ -24,53 +31,6 @@ const SATELLITE: [&str; 7] = [
     "pPpPpP..BBB..pPpPpP",
     "........bbb........",
     ".........A.........",
-];
-
-/// The mascot of the app icon, as `docs/design/app-icon-windows-small.png`
-/// draws it. Each letter is a color of `MASCOT_COLORS`.
-const MASCOT: [&str; 20] = [
-    "............YO............",
-    "............Gs............",
-    "...........yOOo...........",
-    "........NCCccccCN.........",
-    "......NCCchhhhhhccN.......",
-    ".....NcCChHHHHHHhhhN......",
-    ".....CcChHHWWHHWWHHhN.....",
-    "....NcChHHWwWWWwWHhhN.....",
-    "....CcChHHWWWWWWWWHHN.....",
-    "...yCChHHWWkWWWWkWHHOy....",
-    "...OOhHHWWWWWWWWWWWHOO....",
-    "...OOhHHWWWkWkkWkWWHOo....",
-    "....oOhHHwWWkWWkWWwHro....",
-    ".....oOhHwwWWWWWWwwro.....",
-    "CccccNogwwwwwwwwwwgoNCcccc",
-    "chnhNyOoOOYYYYYYOOoOychnhN",
-    "cHnHNyOoOOOOOOOOOOoOycHnHN",
-    "chnhN.roOOOOOOOOOOor.chnhN",
-    "chnhN..roooOOOOooor..chnhN",
-    "NNNNN...rrrrrrrrrr...NNNNN",
-];
-
-/// `W` fur, `k` eyes and mouth, `O` collar and body in the brand color, `H`
-/// and `h` helmet, `c` and `C` glass and solar cells, `N` and `n` outline.
-const MASCOT_COLORS: [(char, u32); 17] = [
-    ('W', 0xeef2fa),
-    ('w', 0xc2cce4),
-    ('k', 0x181a30),
-    ('O', 0xf74c00),
-    ('o', 0xa82a10),
-    ('r', 0x581818),
-    ('y', 0xff882a),
-    ('Y', 0xffd266),
-    ('H', 0x215e8a),
-    ('h', 0x3892c2),
-    ('c', 0x7ad6f2),
-    ('C', 0xd8f8ff),
-    ('N', 0x1c284c),
-    ('n', 0x153452),
-    ('g', 0x8692ba),
-    ('G', 0xa6b2cc),
-    ('s', 0x606c88),
 ];
 
 /// `W` antenna puck, `w` its edge, `S` stem, `G` board, `g` chip, `L`
@@ -91,7 +51,7 @@ const RECEIVER: [&str; 8] = [
 const CLEAR: (f32, f32, f32, f32) = (0.22, 0.30, 0.78, 0.66);
 
 /// Where the satellites are, as fractions of the width and the height,
-/// and which one is the mascot.
+/// and which one has the brand color.
 const SATELLITES: [(f32, f32, bool); 3] =
     [(0.17, 0.36, false), (0.62, 0.13, true), (0.85, 0.40, false)];
 
@@ -114,13 +74,18 @@ struct Scene {
     chip: Hsla,
     earth: Hsla,
     rim: Hsla,
+    /// The steps that the mascot has flown, or `None` for no mascot.
+    mascot: Option<u64>,
 }
 
 /// The scene with a title, a line of text, and the actions below them.
+/// `mascot` is the number of `MASCOT_STEP`s that the mascot has flown, or
+/// `None` to show no mascot.
 pub fn render(
     title: impl Into<SharedString>,
     text: impl Into<SharedString>,
     actions: impl IntoElement,
+    mascot: Option<u64>,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
@@ -140,6 +105,7 @@ pub fn render(
         chip: theme.foreground.opacity(0.6),
         earth: colors.gps.opacity(0.12),
         rim: colors.gps.opacity(0.5),
+        mascot,
     };
     div()
         .relative()
@@ -231,23 +197,10 @@ impl Scene {
         // The receiver on the top of the Earth, and a signal from each
         // satellite to it.
         let receiver_top = horizon - SPRITE_PIXEL * RECEIVER.len() as f32;
-        // The center of a satellite and its sprite. The mascot stays below
-        // the top edge. In a low view it would cover the note, so a
-        // satellite in the brand color takes its place.
-        let place = |fx: f32, fy: f32, mascot: bool| {
+        for (fx, fy, _) in SATELLITES {
             let (x, y) = at(fx, fy);
-            let half = SPRITE_PIXEL * MASCOT.len() as f32 / 2.;
-            let y_mascot = y.max(top + half + PIXEL);
-            if mascot && y_mascot + half + PIXEL <= top + CLEAR.1 * height {
-                (x, y_mascot, &MASCOT[..], true)
-            } else {
-                (x, y, &SATELLITE[..], false)
-            }
-        };
-        for (fx, fy, mascot) in SATELLITES {
-            let (x, y, rows, _) = place(fx, fy, mascot);
             let (to_x, to_y) = (center_x, receiver_top - PIXEL * 2.);
-            let from_y = y + SPRITE_PIXEL * (rows.len() as f32 / 2. + 1.5);
+            let from_y = y + SPRITE_PIXEL * 5.;
             let steps = ((to_x - x).hypot(to_y - from_y) / 14.) as usize;
             for step in 2..steps.saturating_sub(1) {
                 let t = step as f32 / steps as f32;
@@ -259,19 +212,14 @@ impl Scene {
                 );
             }
         }
-        let mascot_colors = MASCOT_COLORS.map(|(cell, color)| (cell, Hsla::from(rgb(color))));
-        for (fx, fy, mascot) in SATELLITES {
-            let (x, y, rows, shown) = place(fx, fy, mascot);
-            let (panel, shade) = if mascot {
+        for (fx, fy, brand) in SATELLITES {
+            let (x, y) = at(fx, fy);
+            let (panel, shade) = if brand {
                 (self.brand, self.brand.opacity(0.65))
             } else {
                 (self.panel, self.panel_shade)
             };
-            sprite(rows, x, y, window, |cell| match cell {
-                _ if shown => mascot_colors
-                    .iter()
-                    .find(|(key, _)| *key == cell)
-                    .map(|(_, color)| *color),
+            sprite(&SATELLITE, x, y, SPRITE_PIXEL, window, |cell| match cell {
                 'P' => Some(panel),
                 'p' => Some(shade),
                 'B' | 'A' => Some(self.body),
@@ -284,6 +232,7 @@ impl Scene {
             &RECEIVER,
             center_x,
             receiver_top + SPRITE_PIXEL * RECEIVER.len() as f32 / 2.,
+            SPRITE_PIXEL,
             window,
             |cell| match cell {
                 'W' => Some(self.puck),
@@ -295,6 +244,33 @@ impl Scene {
                 _ => None,
             },
         );
+
+        // The mascot flies from side to side just above the note, below
+        // the satellite in the brand color, one pixel each step. In a low or
+        // narrow view there is no room for it, so it stays away.
+        if let Some(steps) = self.mascot {
+            let half_width = PIXEL * mascot::ROWS[0].len() as f32 / 2.;
+            let half_height = PIXEL * mascot::ROWS.len() as f32 / 2.;
+            let (highest, lowest) = (
+                top + half_height + PIXEL,
+                top + CLEAR.1 * height - half_height - PIXEL,
+            );
+            let span = ((width - 2. * (half_width + PIXEL)) / PIXEL) as u64;
+            if highest <= lowest && span > 0 {
+                // Start in the middle, then go right, back left, and so on.
+                let step = (steps + span / 2) % (2 * span);
+                let across = if step < span { step } else { 2 * span - step };
+                let bob = BOB[(steps / 4 % BOB.len() as u64) as usize];
+                sprite(
+                    &mascot::ROWS,
+                    left + half_width + PIXEL + across as f32 * PIXEL,
+                    (lowest - bob * PIXEL).max(highest),
+                    PIXEL,
+                    window,
+                    mascot::color,
+                );
+            }
+        }
 
         // The Earth: a large circle whose top is the horizon, drawn one row
         // of pixels at a time, with a bright rim.
@@ -333,17 +309,18 @@ fn pixel(x: f32, y: f32, color: Hsla, window: &mut Window) {
     rect(snap(x), snap(y), PIXEL, PIXEL, color, window);
 }
 
-/// Draws a sprite with its center at (x, y). Each run of cells of one color
-/// in a row is one quad.
+/// Draws a sprite with its center at (x, y), `cell` wide for each letter.
+/// Each run of cells of one color in a row is one quad.
 fn sprite(
     rows: &[&str],
     x: f32,
     y: f32,
+    cell: f32,
     window: &mut Window,
     color_of: impl Fn(char) -> Option<Hsla>,
 ) {
-    let width = rows[0].len() as f32 * SPRITE_PIXEL;
-    let height = rows.len() as f32 * SPRITE_PIXEL;
+    let width = rows[0].len() as f32 * cell;
+    let height = rows.len() as f32 * cell;
     let (left, top) = (snap(x - width / 2.), snap(y - height / 2.));
     for (row, cells) in rows.iter().enumerate() {
         let cells: Vec<char> = cells.chars().collect();
@@ -355,10 +332,10 @@ fn sprite(
             }
             if let Some(color) = color_of(cells[start]) {
                 rect(
-                    left + start as f32 * SPRITE_PIXEL,
-                    top + row as f32 * SPRITE_PIXEL,
-                    (end - start) as f32 * SPRITE_PIXEL,
-                    SPRITE_PIXEL,
+                    left + start as f32 * cell,
+                    top + row as f32 * cell,
+                    (end - start) as f32 * cell,
+                    cell,
                     color,
                     window,
                 );
