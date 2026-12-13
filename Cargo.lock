@@ -2107,6 +2107,7 @@ dependencies = [
 name = "gnss-mcp"
 version = "0.1.12"
 dependencies = [
+ "getrandom 0.4.4",
  "gnss-core",
  "gnss-link",
  "serde_json",

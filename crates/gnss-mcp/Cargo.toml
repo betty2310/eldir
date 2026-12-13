@@ -12,3 +12,6 @@ gnss-link.workspace = true
 # preserve_order keeps the fields of a result in the order the tool wrote
 # them. GPUI already turns it on for the app, so it adds no crate.
 serde_json = { workspace = true, features = ["preserve_order"] }
+# The token of the link. The app already has this version through
+# tempfile, so it adds no crate.
+getrandom.workspace = true

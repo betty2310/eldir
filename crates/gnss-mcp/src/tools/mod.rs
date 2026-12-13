@@ -40,13 +40,15 @@ pub enum Error {
     Failed(String),
 }
 
-const RECEIVER: &str = "The `receiver` number from `list_receivers`, or the label of the receiver, such as \"COM5\". Omit it when one receiver is open.";
+const RECEIVER: &str = "The `receiver` number from `list_receivers`, such as \"1\", or the label of the receiver, such as \"COM5\". Omit it when one receiver is open.";
 
 /// The definition of each tool in the form of the MCP `tools/list` result.
 pub fn definitions() -> &'static [Value] {
     static DEFINITIONS: OnceLock<Vec<Value>> = OnceLock::new();
     DEFINITIONS.get_or_init(|| {
-        let receiver = || json!({"type": ["integer", "string"], "description": RECEIVER});
+        // Text, because some agents cannot load a tool whose argument has
+        // two types. A call with a JSON number works too.
+        let receiver = || json!({"type": "string", "description": RECEIVER});
         vec![
             tool(
                 "list_receivers",
@@ -115,7 +117,7 @@ pub fn definitions() -> &'static [Value] {
                 "Events",
                 "Lists what occurred on the open receivers in time order, oldest first: fix gained and lost, each start and end of a jamming or spoofing alert, each cold, warm, or hot start that the app sent and how it ended, each restart that the receiver showed in NAV-STATUS with the first fix after it, and the events of the recording that runs now. Use it to answer what changed and when. It starts when the app opened the receiver; `recordings` has the events of older sessions.",
                 json!({
-                    "receiver": {"type": ["integer", "string"], "description": "The `receiver` number from `list_receivers`, or the label of the receiver. Omit it for the events of all open receivers."},
+                    "receiver": {"type": "string", "description": "The `receiver` number from `list_receivers`, such as \"1\", or the label of the receiver. Omit it for the events of all open receivers."},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "The most events to return; the newest are kept. Default 50."},
                 }),
                 &[],
