@@ -109,11 +109,11 @@ fn content(mascot: Arc<Image>, cx: &App) -> Div {
                     .size_full(),
                 )
                 .child(
-                    h_flex().absolute().size_full().justify_center().child(
-                        img(mascot)
-                            .w(px(MASCOT_SIZE.0))
-                            .h(px(MASCOT_SIZE.1)),
-                    ),
+                    h_flex()
+                        .absolute()
+                        .size_full()
+                        .justify_center()
+                        .child(img(mascot).w(px(MASCOT_SIZE.0)).h(px(MASCOT_SIZE.1))),
                 ),
         )
         .child(
