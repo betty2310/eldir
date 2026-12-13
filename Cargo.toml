@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/gnss-core", "crates/gnss-link", "crates/gnss-mcp", "crates/ubloxide", "xtask"]
 
 [workspace.package]
-version = "0.1.11"
+version = "0.1.12"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/betty2310/ubloxide"
