@@ -81,7 +81,7 @@ An agent reads the state that the UI reads, and nobody works for it.
 
 ```text
 agent  <- MCP on stdio ->  `eldir mcp`  <- one JSON line ->  the app
-                           (no window)       on 127.0.0.1      link thread -> tool -> Roster
+                           (no window)    on 127.0.0.1      link thread -> tool -> Roster
 ```
 
 1. The workspace keeps a `Roster`: the open receivers, each with a reader

@@ -4,9 +4,9 @@
 //!
 //! ```text
 //! agent  <- MCP on stdio ->  `eldir mcp`  <- one JSON line ->  the app
-//!                                              on 127.0.0.1      link thread
-//!                                                                  -> tools
-//!                                                                  -> Roster
+//!                                           on 127.0.0.1      link thread
+//!                                                               -> tools
+//!                                                               -> Roster
 //! ```
 //!
 //! - [`tools`] holds the tools: their names, the descriptions the agent

@@ -13,7 +13,7 @@ version is newer (`crates/eldir/src/app/update.rs`). Version > Check for
 updates… checks at once. The repository must stay public, or the app cannot
 read the file. A change to the package names
 must also change the names in the "Write latest.json" step. Each version of
-Eldir reads the file, from the first one (0.2.0), so keep its keys.
+Eldir reads the file, so keep its keys.
 
 ## In-app update
 

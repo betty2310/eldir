@@ -123,6 +123,7 @@ fn content(mascot: Arc<Image>, cx: &App) -> Div {
                     h_flex()
                         .text_2xl()
                         .font_weight(FontWeight::BOLD)
+                        // One color for each syllable: EL-deer.
                         .child(div().text_color(theme.foreground).child("El"))
                         .child(div().text_color(brand).child("dir")),
                 )
