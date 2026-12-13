@@ -11,8 +11,8 @@ the same time.
 |---|---|---|
 | `crates/gnss-core` | Framer, message decoders, the stores of each feature, replay index. No IO, no UI. | nothing |
 | `crates/gnss-link` | Sources (serial, TCP, file replay), recorder, the receiver thread, dialogues with a receiver. No UI. | `gnss-core`, `serialport` |
-| `crates/gnss-mcp` | The tools an agent calls to inspect the open receivers, and the local link that carries a call to the app. No UI. | `gnss-core`, `gnss-link`, `serde_json` |
-| `crates/ubloxide` | The app. All GPUI code: window, sidebar, panes and tabs, panels, theme, and the `--bench` mode. | both, `gpui-kit` |
+| `crates/gnss-mcp` | The tools an agent calls to inspect the open receivers, MCP on stdin and stdout, and the local link that carries a call to the app. No UI. | `gnss-core`, `gnss-link`, `serde_json`, `getrandom` |
+| `crates/ubloxide` | The app. All GPUI code: window, sidebar, panes and tabs, panels, theme, and the `--bench` mode. Also the command `ubloxide mcp`, which opens no window. | the three above, `gpui-kit` |
 | `xtask` | `cargo xtask proof`: measures the app and captures each panel. | `serde_json` |
 
 ## The pipeline of one receiver
@@ -79,6 +79,11 @@ receiver, at any message rate.
 
 An agent reads the state that the UI reads, and nobody works for it.
 
+```text
+agent  <- MCP on stdio ->  `ubloxide mcp`  <- one JSON line ->  the app
+                           (no window)       on 127.0.0.1      link thread -> tool -> Roster
+```
+
 1. The workspace keeps a `Roster`: the open receivers, each with a reader
    of its newest snapshot (`gnss-link/src/roster.rs`).
 2. A tool takes the newest snapshot of a receiver, which copies one
@@ -91,6 +96,18 @@ An agent reads the state that the UI reads, and nobody works for it.
    other first line the link closes it and sends nothing. The link is not
    HTTP, so a web page cannot call it. Its threads sleep in the system
    until a connection comes, so it costs no CPU while no agent calls.
+4. The app starts the link after its window opens and writes the port and
+   a new token to `agent.json` in its config folder, which only the user
+   can read (`ubloxide/src/agent.rs`, `gnss-mcp/src/agent_file.rs`). It
+   removes the file when it quits or when the user turns the link off in
+   Settings. A measurement run (`--bench`) starts the link too, so that the
+   proof measures its cost, with its file in the temp folder.
+5. An agent starts the app as `ubloxide mcp`. `main.rs` sees the argument
+   before it starts GPUI, so the command opens no window. It speaks MCP on
+   stdin and stdout (`gnss-mcp/src/stdio.rs`), and for each tool call it
+   reads `agent.json` and sends the call through the link. It thus finds an
+   app that started after it. When no app answers, the tool result tells
+   the agent what the user must do.
 
 A tool result is compact JSON. A name ends with its unit, `age_s` is the
 time since the newest data, and a long list is `columns` and `rows` with a
@@ -141,7 +158,7 @@ Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
 | 12. Raw measurements | `core/msg/rxm_rawx.rs`, `core/state/raw.rs`, `app/panels/raw.rs` | nothing |
 | 13. Update | `app/app/update.rs`, `app/app/update/`, the "Write latest.json" step of `.github/workflows/release.yml` | nothing |
 | 14. Reset | `link/tasks/reset.rs`, `app/app/reset.rs`, `app/panels/runs.rs` | slice 2, to turn the messages on again after a restart |
-| 15. Agent | `link/roster.rs`, all of `gnss-mcp/` | nothing. Each tool reads the stores of the other slices. |
+| 15. Agent | `link/roster.rs`, all of `gnss-mcp/`, `app/agent.rs`, `ubloxide/tests/mcp.rs`, the Agents section of `app/app/settings_dialog.rs` | nothing. Each tool reads the stores of the other slices. |
 
 ## Proof
 

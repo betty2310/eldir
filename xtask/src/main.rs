@@ -9,13 +9,18 @@
 //! - `panel-<name>.png`: a screenshot of each panel with 4 receivers.
 //! - `bench-*.json`: the raw report of each run of the app.
 //!
+//! It also starts the release app as `ubloxide mcp`, the command of an
+//! agent, and fails when the command does not answer on its pipes.
+//!
 //! The command fails when a target is not met. `.github/workflows/proof.yml`
 //! runs it on Linux, macOS, and Windows.
 
 mod screenshot;
 
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -153,6 +158,12 @@ fn proof(args: &Args) -> Result<bool, String> {
             app.display()
         ));
     }
+    // The release app on Windows has no console. An agent must still be
+    // able to talk to it on pipes.
+    step("Ask the agent command for its tools");
+    let agent_tools = agent_tools(&app)?;
+    println!("  `{APP} mcp` lists {agent_tools} tools");
+
     let recordings: Vec<PathBuf> = RECORDINGS.iter().map(|file| root.join(file)).collect();
     let speed = args.speed.to_string();
     let replay = |command: &mut Command| {
@@ -173,10 +184,13 @@ fn proof(args: &Args) -> Result<bool, String> {
             },
         )?;
         let startup = number(&report, &["startup_ms"])?;
-        println!("  start {n}: {startup:.0} ms");
-        startups.push(startup);
+        let link = number(&report, &["agent_link_start_ms"])?;
+        println!("  start {n}: {startup:.0} ms, of which the agent link {link:.1} ms");
+        startups.push((startup, link));
     }
-    startups.sort_by(f64::total_cmp);
+    startups.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The start of the agent link in each start, in the order of `startups`.
+    let (startups, link_starts): (Vec<f64>, Vec<f64>) = startups.into_iter().unzip();
 
     step(&format!(
         "Measure frames for {} s with 4 receivers at speed {}",
@@ -279,13 +293,15 @@ fn proof(args: &Args) -> Result<bool, String> {
         "all_pass": all_pass,
         "checks": checks.iter().map(Check::json).collect::<Vec<_>>(),
         "startup_ms": startups,
+        "agent_link_start_ms": link_starts,
+        "agent_tools": agent_tools,
         "load": load,
         "compare": compare,
         "idle": idle,
         "screenshots": screenshots.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>(),
     });
     write(&out.join("report.json"), &format!("{report:#}\n"))?;
-    let markdown = markdown(
+    let mut markdown = markdown(
         &checks,
         &startups,
         &load,
@@ -294,6 +310,13 @@ fn proof(args: &Args) -> Result<bool, String> {
         &screenshots,
         args,
     );
+    let link_starts: Vec<String> = link_starts.iter().map(|ms| format!("{ms:.1}")).collect();
+    markdown.push_str(&format!(
+        "\nAgent link: its start took {} ms of these starts, in the same order. It is in the \
+         startup time, and its thread is in the idle CPU.\n\nAgent command: `{APP} mcp` answered \
+         on its pipes with {agent_tools} tools and ended when its input closed.\n",
+        link_starts.join(", ")
+    ));
     write(&out.join("report.md"), &markdown)?;
     println!("\n{markdown}\nReport: {}", out.join("report.md").display());
     Ok(all_pass)
@@ -316,6 +339,62 @@ fn bench(
     let text = std::fs::read_to_string(out)
         .map_err(|e| format!("The app wrote no report to {}: {e}", out.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{} is not JSON: {e}", out.display()))
+}
+
+/// Starts the app as `ubloxide mcp`, as an agent does, and returns how many
+/// tools it lists. The command must open no window and must end when its
+/// input closes.
+fn agent_tools(app: &Path) -> Result<usize, String> {
+    let failed = |why: String| format!("`{APP} mcp` {why}");
+    let mut child = Command::new(app)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| failed(format!("did not start: {e}")))?;
+    let requests = [
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "xtask", "version": "1"},
+        }}),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+    ];
+    let mut stdin = child.stdin.take().expect("piped");
+    for request in requests {
+        writeln!(stdin, "{request}").map_err(|e| failed(format!("did not read: {e}")))?;
+    }
+    drop(stdin);
+
+    let mut stdout = child.stdout.take().expect("piped");
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.read_to_string(&mut text);
+        let _ = sender.send(text);
+    });
+    let Ok(text) = receiver.recv_timeout(Duration::from_secs(30)) else {
+        let _ = child.kill();
+        return Err(failed("did not end after its input closed.".to_owned()));
+    };
+    let status = child.wait().map_err(|e| failed(format!("failed: {e}")))?;
+    if !status.success() {
+        return Err(failed(format!("ended with {status}.")));
+    }
+    let answers: Vec<Value> = text
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()
+        .map_err(|e| failed(format!("wrote a line that is not JSON ({e}): {text}")))?;
+    answers
+        .iter()
+        .find(|answer| answer["id"] == 2)
+        .and_then(|answer| answer["result"]["tools"].as_array())
+        .map(Vec::len)
+        .filter(|count| *count > 0)
+        .ok_or_else(|| failed(format!("listed no tools: {text}")))
 }
 
 enum Limit {

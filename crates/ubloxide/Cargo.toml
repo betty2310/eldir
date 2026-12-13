@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 gnss-core.workspace = true
 gnss-link.workspace = true
+gnss-mcp.workspace = true
 gpui-kit.workspace = true
 async-channel.workspace = true
 serde_json.workspace = true
