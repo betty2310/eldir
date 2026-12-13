@@ -616,7 +616,6 @@ fn render_pane(
         None => empty_state::render(
             "Nothing open",
             "Pick a view, a chart, or a message type of a receiver in the sidebar.",
-            div(),
             cx,
         )
         .into_any_element(),
@@ -660,7 +659,12 @@ fn render_pane(
         // A press anywhere in a pane focuses it, before a button or a tab
         // gets the click.
         .capture_any_mouse_down(cx.listener(move |this, _, _, cx| this.focus_pane(id, cx)))
-        .child(tab_bar)
+        // A lone pane without tabs has nothing in its tab bar: its buttons
+        // are off, and the body takes a dropped tab. In a split, the bar
+        // stays for Close pane.
+        .when(frame.split || !pane.tabs.is_empty(), |column| {
+            column.child(tab_bar)
+        })
         .child(body)
         .into_any_element()
 }
