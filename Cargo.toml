@@ -24,6 +24,7 @@ serialport = { version = "4.10", default-features = false }
 async-channel = "2.5"
 sysinfo = "0.31"
 serde_json = "1"
+getrandom = "0.4"
 
 # The update check reads one small file over HTTPS. ureq is a small blocking
 # client with rustls.
