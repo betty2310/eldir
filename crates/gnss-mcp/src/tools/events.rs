@@ -235,7 +235,10 @@ fn files(dir: &Path) -> Vec<Value> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let metadata = entry.metadata().ok()?;
+            // The size from the file, not from the folder entry: Windows
+            // updates the entry of a file only when the file closes, so a
+            // recording that runs would have 0 bytes.
+            let metadata = std::fs::metadata(entry.path()).ok()?;
             (metadata.is_file() && name.ends_with(".ubx")).then_some((name, metadata.len()))
         })
         .collect();
