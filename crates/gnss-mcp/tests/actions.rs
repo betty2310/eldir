@@ -343,7 +343,7 @@ fn an_action_call_through_the_link_waits_for_the_answer_of_the_user() {
     let mut bench = Bench::with_app(app, true);
     bench.open_live();
     let token = "0f".repeat(32);
-    let server = Server::start(bench.context.clone(), token.clone()).unwrap();
+    let server = Server::start(bench.context.clone(), token.clone(), None).unwrap();
 
     let start = Instant::now();
     let answer = link::call(

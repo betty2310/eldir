@@ -8,7 +8,7 @@
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,7 @@ use gnss_link::{
 use gnss_mcp::Context;
 use gnss_mcp::agent_file::AgentFile;
 use gnss_mcp::link::Server;
+use gnss_mcp::presence::Presence;
 use serde_json::{Value, json};
 
 const RX2: &str = "rx2_usbmodem21301.ubx";
@@ -188,7 +189,7 @@ fn a_tool_call_reads_the_receivers_of_the_app_that_wrote_the_agent_file() {
         actions: None,
     };
     let token = AgentFile::new_token().unwrap();
-    let server = Server::start(context, token.clone()).unwrap();
+    let server = Server::start(context, token.clone(), None).unwrap();
     let file = AgentFile {
         port: server.port(),
         token,
@@ -244,4 +245,48 @@ fn a_tool_call_reads_the_receivers_of_the_app_that_wrote_the_agent_file() {
         "{text}"
     );
     handle.close();
+}
+
+#[test]
+fn the_command_tells_the_app_which_agent_is_connected_until_it_ends() {
+    let config = Config::new("presence");
+    let context = Context {
+        roster: Roster::default(),
+        record_root: config.root.join("sessions"),
+        actions: None,
+    };
+    let (sender, events) = mpsc::channel();
+    let watch = Arc::new(move |presence| {
+        let _ = sender.send(presence);
+    });
+    let token = AgentFile::new_token().unwrap();
+    let server = Server::start(context, token.clone(), Some(watch)).unwrap();
+    let file = AgentFile {
+        port: server.port(),
+        token,
+    };
+    file.write(&config.agent_file).unwrap();
+
+    let answers = exchange(
+        &config,
+        &[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.0"},
+            }}),
+        ],
+    );
+    assert_eq!(answers.len(), 1, "{answers:?}");
+
+    let next = || events.recv_timeout(Duration::from_secs(10)).unwrap();
+    let Presence::Joined { id, agent } = next() else {
+        panic!("the app did not learn of the agent");
+    };
+    assert_eq!(
+        (agent.label(), agent.version.as_deref()),
+        ("Claude Code", Some("2.1.0"))
+    );
+    // The command ended when its input closed.
+    assert_eq!(next(), Presence::Left { id });
 }
