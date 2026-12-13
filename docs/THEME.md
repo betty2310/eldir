@@ -45,13 +45,13 @@ The window is laid out as in Zed:
   bar draws them at its left (gpui-component's `AppMenuBar`).
 - **Title bar** (`app/workspace.rs`): one flat `theme.title_bar` color, as
   in Zed. At the left are the menus on Windows and Linux and the receiver
-  picker. At the right are the mascot (`app/mascot.rs`) and the app name.
+  picker.
   The receiver on screen is the one of the selected tab of the focused
   pane, or the one that was selected in the sidebar after that. The picker names it
   with its orb and `overview::badges`, lists the receivers the same way, and
   has the ways to add one. While a receiver records, a red strip shows its
-  file, the time, and the size. Before the app name, the title bar shows an
-  update only when there is one.
+  file, the time, and the size. An update button appears on the right when
+  an update is available.
 - **Live toolbar** (`app/workspace.rs`): while a live receiver is open, a
   toolbar floats over the panes, as the debug bar of VS Code or Zed does. It
   has Cold start, Warm start, Hot start, and Record or Stop recording, and
@@ -100,11 +100,9 @@ The window is laid out as in Zed:
 - **Status bar** (`app/status_bar.rs`): the name, the link when it is not
   open, the fix, the satellites used, hAcc, and UTC of the receiver on screen,
   and the receivers off screen that have a problem.
-- **Empty state** (`app/empty_state.rs`): a pixel scene of satellites, orbits,
-  a receiver, and Earth, drawn in the theme colors behind a note and its
-  actions. Use `empty_state::render` when a whole view has nothing to show.
-  On the start page the mascot flies over the scene, one pixel four times a
-  second, only while the window is visible and active.
+- **Empty state** (`app/empty_state.rs`): the start page and empty panes show
+  the daylight meadow in light mode and the moonlit meadow in dark mode.
+  A translucent background keeps the text readable as the window changes size.
 
 Compare, Split, and drag and drop keep the views you place. The app saves
 the panes and their kept tabs in `settings.json` (`app/layout.rs`). It skips

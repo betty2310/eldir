@@ -617,7 +617,6 @@ fn render_pane(
             "Nothing open",
             "Pick a view, a chart, or a message type of a receiver in the sidebar.",
             div(),
-            None,
             cx,
         )
         .into_any_element(),

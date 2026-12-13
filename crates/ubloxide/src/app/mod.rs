@@ -7,7 +7,6 @@ pub mod app_icon;
 mod connect;
 mod empty_state;
 mod layout;
-mod mascot;
 mod message_setup;
 pub mod overview;
 mod panes;
