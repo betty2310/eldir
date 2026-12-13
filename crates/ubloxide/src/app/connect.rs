@@ -7,10 +7,14 @@
 //! [`serial::detect_baud`] finds it on a thread of its own first. Each live
 //! receiver polls MON-VER when it opens ([`identify`]), so the receiver
 //! picker can show its module and firmware ([`identity`]).
+//!
+//! While the dialog is open, it scans the ports again each
+//! [`WATCH_EVERY`], so a receiver that is plugged in or out shows at once.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use gnss_link::source::serial::{self, BAUD_RATES, PortInfo, Probe};
 use gnss_link::tasks::identify::Identify;
@@ -30,6 +34,14 @@ use crate::widgets::layout::{chip, heading, mono, placeholder};
 
 /// The rate for a u-blox USB port, which ignores it.
 const USB_BAUD: u32 = 115_200;
+
+/// How often the open dialog scans the ports. A scan runs on a thread, and
+/// the dialog draws again only when the list changed.
+const WATCH_EVERY: Duration = Duration::from_millis(1500);
+
+/// The shortest time the Refresh button spins. A scan can take less than
+/// one frame, and a shorter spin looks like a flash.
+const SHORTEST_SPIN: Duration = Duration::from_millis(300);
 
 /// Opens the dialog. `open` lists the sources that already have a tab.
 /// `on_connect` opens a tab for one source; the dialog calls it once for
@@ -86,8 +98,13 @@ enum Progress {
 }
 
 struct ConnectView {
-    /// None while the list loads.
+    /// None until the first scan ends. A later scan keeps the old list on
+    /// screen until it ends, so the dialog does not change its height.
     ports: Option<Result<Vec<PortInfo>, String>>,
+    /// True while a scan runs. Only one scan runs at a time.
+    scanning: bool,
+    /// When the user clicked Refresh. The button spins until the scan ends.
+    clicked: Option<Instant>,
     open: Vec<SourceSpec>,
     /// None is Auto.
     baud: Option<u32>,
@@ -95,7 +112,7 @@ struct ConnectView {
     /// By port name or address.
     progress: HashMap<String, Progress>,
     on_connect: OnConnect,
-    _tasks: Vec<Task<()>>,
+    _watch: Task<()>,
     _enter: Subscription,
 }
 
@@ -114,34 +131,73 @@ impl ConnectView {
                 this.connect_typed(cx);
             }
         });
+        // The task stops when the dialog closes and drops this view.
+        let watch = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(WATCH_EVERY).await;
+                if this.update(cx, |this, cx| this.scan(cx)).is_err() {
+                    break;
+                }
+            }
+        });
         let mut this = Self {
             ports: None,
+            scanning: false,
+            clicked: None,
             open,
             baud: None,
             address,
             progress: HashMap::new(),
             on_connect,
-            _tasks: Vec::new(),
+            _watch: watch,
             _enter: enter,
         };
-        this.refresh(cx);
+        this.scan(cx);
         this
     }
 
-    /// Lists the ports on a thread: on Windows the list can take tens of
-    /// milliseconds, and the dialog must open at once.
+    /// The Refresh button. A click while a scan runs waits for that scan,
+    /// so fast clicks do not start a scan each.
     fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.ports = None;
+        self.clicked.get_or_insert_with(Instant::now);
+        self.scan(cx);
+        cx.notify();
+    }
+
+    /// Lists the ports on a thread: on Windows the list can take tens of
+    /// milliseconds, and the dialog must open at once. Does nothing while a
+    /// scan runs.
+    fn scan(&mut self, cx: &mut Context<Self>) {
+        if self.scanning {
+            return;
+        }
+        self.scanning = true;
         let found = off_thread(|| serial::list_ports().map_err(|error| error.to_string()));
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            if let Ok(ports) = found.recv().await {
-                let _ = this.update(cx, |this, cx| {
+        cx.spawn(async move |this, cx| {
+            let ports = found
+                .recv()
+                .await
+                .unwrap_or_else(|_| Err("The port scan stopped".into()));
+            let spin_left = this
+                .read_with(cx, |this, _| this.clicked)
+                .ok()
+                .flatten()
+                .map(|clicked| SHORTEST_SPIN.saturating_sub(clicked.elapsed()));
+            if let Some(left) = spin_left {
+                cx.background_executor().timer(left).await;
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.scanning = false;
+                let spun = this.clicked.take().is_some();
+                // Most scans find the same ports. Then only the button
+                // changes, or nothing.
+                if spun || this.ports.as_ref() != Some(&ports) {
                     this.ports = Some(ports);
                     cx.notify();
-                });
-            }
-        }));
-        cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn is_open(&self, port: &str) -> bool {
@@ -285,7 +341,7 @@ impl ConnectView {
         })
     }
 
-    fn port_row(&self, ix: usize, port: &PortInfo, cx: &mut Context<Self>) -> Div {
+    fn port_row(&self, port: &PortInfo, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
         let (muted, line) = (theme.muted_foreground, theme.table_row_border);
         let about = match &port.product {
@@ -301,7 +357,9 @@ impl ConnectView {
             div().into_any_element()
         } else {
             let (name, usb) = (port.name.clone(), port.is_ublox());
-            Button::new(("connect-port", ix))
+            // Named by the port, not by its row: when a scan adds or
+            // removes a port, a press on a button stays on its port.
+            Button::new(SharedString::from(format!("connect {}", port.name)))
                 .small()
                 .when_else(usb, |b| b.primary(), |b| b.outline())
                 .label("Connect")
@@ -369,16 +427,12 @@ impl Render for ConnectView {
                 cx,
             )],
             Some(Ok(ports)) if ports.is_empty() => vec![placeholder(
-                "No serial port found. Plug in a receiver, then refresh.",
+                "No serial port found. Plug in a receiver, and it shows here.",
                 cx,
             )],
             Some(Ok(ports)) => {
                 let ports = ports.clone();
-                ports
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, port)| self.port_row(ix, port, cx))
-                    .collect()
+                ports.iter().map(|port| self.port_row(port, cx)).collect()
             }
         };
         let typed = self.address.read(cx).value().trim().to_owned();
@@ -399,6 +453,7 @@ impl Render for ConnectView {
                                     .xsmall()
                                     .icon(IconName::Redo)
                                     .label("Refresh")
+                                    .loading(self.clicked.is_some())
                                     .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                             ),
                     )
