@@ -35,7 +35,7 @@ use super::sidebar::{self, SidebarState};
 use super::tab::{self, DropHint, Mode, OpenReceiver, OpenTab};
 use super::toasts::{self, Toasts};
 use super::update::{self, CheckResult, Updater};
-use super::{empty_state, settings_dialog, status_bar};
+use super::{about, empty_state, settings_dialog, status_bar};
 use crate::cli::Options;
 use crate::harness::Bench;
 use crate::panels::{Group, PanelId};
@@ -46,8 +46,11 @@ use crate::widgets::format::byte_count;
 // The mascot alone, with no tile, at three times its size in the title bar.
 const APP_ICON: &[u8] = include_bytes!("../../assets/title-icon.png");
 
-// The items of the File, Settings, and Version menus (`main.rs`).
-actions!(ubloxide, [OpenRecording, OpenSettings, CheckForUpdates]);
+// The items of the menus, and About in the app menu of macOS (`main.rs`).
+actions!(
+    ubloxide,
+    [OpenRecording, OpenSettings, CheckForUpdates, OpenAbout]
+);
 
 /// Where the floating toolbar starts: centered, below the tab bars.
 const TOOLBAR_TOP: Pixels = px(40.);
@@ -1235,6 +1238,7 @@ impl Render for Workspace {
             .on_action(
                 cx.listener(|_, _: &OpenSettings, window, cx| settings_dialog::open(window, cx)),
             )
+            .on_action(cx.listener(|_, _: &OpenAbout, window, cx| about::open(window, cx)))
             .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
                 update::open(this.updater.clone(), window, cx)
             }))

@@ -17,7 +17,7 @@ mod widgets;
 use std::rc::Rc;
 use std::time::Instant;
 
-use app::{CheckForUpdates, OpenQuickOpen, OpenRecording, OpenSettings};
+use app::{CheckForUpdates, OpenAbout, OpenQuickOpen, OpenRecording, OpenSettings};
 use gpui_kit::component::GlobalState;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
@@ -68,10 +68,11 @@ fn main() {
 }
 
 /// The File, Settings, and Version menus. macOS shows them in its menu bar,
-/// after the app menu with Quit. Windows and Linux have no menu bar for the
-/// app, so the title bar draws them (`AppMenuBar`). Cmd-Q on macOS and
-/// Ctrl-Q on Linux quit the app; Windows closes the window with Alt-F4, and
-/// closing the window quits the app.
+/// after the app menu with About and Quit. Windows and Linux have no menu
+/// bar for the app, so the title bar draws them (`AppMenuBar`), with About
+/// in the Version menu. Cmd-Q on macOS and Ctrl-Q on Linux quit the app;
+/// Windows closes the window with Alt-F4, and closing the window quits the
+/// app.
 fn init_menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     // `secondary` is Cmd on macOS and Ctrl elsewhere. Only `load` reads it.
@@ -92,6 +93,19 @@ fn init_menus(cx: &mut App) {
     cx.bind_keys(bindings);
 
     let version = format!("ubloxide {}", env!("CARGO_PKG_VERSION"));
+    let mut version_items = vec![
+        // A label: the action of a disabled item never runs.
+        MenuItem::action(version, CheckForUpdates).disabled(true),
+        MenuItem::separator(),
+        MenuItem::action("Check for updates…", CheckForUpdates),
+    ];
+    // macOS has About in the app menu, as each Mac app does.
+    if !cfg!(target_os = "macos") {
+        version_items.extend([
+            MenuItem::separator(),
+            MenuItem::action("About ubloxide", OpenAbout),
+        ]);
+    }
     let mut file = vec![
         MenuItem::action("Open recording…", OpenRecording),
         MenuItem::action("Go to view…", OpenQuickOpen),
@@ -102,15 +116,14 @@ fn init_menus(cx: &mut App) {
     let menus = [
         Menu::new("File").items(file),
         Menu::new("Settings").items([MenuItem::action("Theme and font…", OpenSettings)]),
-        Menu::new("Version").items([
-            // A label: the action of a disabled item never runs.
-            MenuItem::action(version, CheckForUpdates).disabled(true),
-            MenuItem::separator(),
-            MenuItem::action("Check for updates…", CheckForUpdates),
-        ]),
+        Menu::new("Version").items(version_items),
     ];
     if cfg!(target_os = "macos") {
-        let app_menu = Menu::new("ubloxide").items([MenuItem::action("Quit ubloxide", Quit)]);
+        let app_menu = Menu::new("ubloxide").items([
+            MenuItem::action("About ubloxide", OpenAbout),
+            MenuItem::separator(),
+            MenuItem::action("Quit ubloxide", Quit),
+        ]);
         cx.set_menus([app_menu].into_iter().chain(menus));
     } else {
         let owned = menus.into_iter().map(Menu::owned).collect();

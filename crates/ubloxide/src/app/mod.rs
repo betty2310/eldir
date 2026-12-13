@@ -1,6 +1,7 @@
 //! The window: the title bar, the sidebar, the panes and their tabs, and
 //! the status bar.
 
+mod about;
 pub mod app_icon;
 mod connect;
 mod empty_state;
@@ -22,7 +23,7 @@ mod update;
 mod workspace;
 
 pub use quick_open::OpenQuickOpen;
-pub use workspace::{CheckForUpdates, OpenRecording, OpenSettings, Workspace};
+pub use workspace::{CheckForUpdates, OpenAbout, OpenRecording, OpenSettings, Workspace};
 
 /// The keys of the panes and of quick open.
 pub fn bind_keys(cx: &mut gpui_kit::App) {
