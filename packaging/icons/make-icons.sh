@@ -8,7 +8,6 @@
 #   ubloxide.ico         Windows exe (crates/ubloxide/build.rs embeds it)
 #   ubloxide-light.ico   Windows exe, the light icon of Settings
 #   ubloxide-512.png     Linux desktop entry
-#   title-icon.png       the title bar (crates/ubloxide/assets)
 #   dock-icon-light.png  the light icon in the macOS Dock (crates/ubloxide/assets)
 #   app-icon-*.png       both icons in Settings (crates/ubloxide/assets)
 set -euo pipefail
@@ -39,12 +38,6 @@ frames=(
   "(" "$windows_16" ")"
 )
 magick "${frames[@]}" "$here/ubloxide.ico"
-
-# The title bar shows the small mascot 20 pt high (26x20 pt box), so trim
-# the 32x32 sprite (26x20 art pixels) and scale nearest-neighbor to 78x60
-# for crisp 1x/2x/3x rendering.
-magick "$windows_small" -trim +repage -filter point -resize x60 -strip \
-  "PNG32:$here/../../crates/ubloxide/assets/title-icon.png"
 
 # The tile of the macOS and Linux icon is 62 of the 64 art pixels. At 13x it
 # is 806 px of a 1024 px canvas, near Apple's icon grid (824 px), so the
