@@ -1,6 +1,6 @@
 # ubloxide
 
-![ubloxide: a pixel-art astronaut-satellite cat floating in space beside the ubloxide wordmark](docs/design/banner.png)
+![ubloxide: an oil-painted GNSS antenna on a sunlit meadow beneath orbiting satellites](docs/design/banner.png)
 
 A GNSS viewer and UBX recorder for u-blox ZED-F9P and ZED-F9K receivers. It
 shows live signal, PVT, and jamming and spoofing state, with one tab per
@@ -21,12 +21,12 @@ One word, two jokes:
 Say it */juːˈblɒksaɪd/*, *you-BLOCK-side*. And yes, blocking things is on topic.
 The app is here to see who tries to block (jam) or fake (spoof) your signal.
 
-The mascot is our cat as a tiny GNSS satellite floating in space, wearing a
-glass astronaut helmet, rust-orange collar, antenna, and twin solar-panel
-wings. All brand artwork is pixel art on a strict grid (`64×64` icon/mascot,
-`32×32` small/title-bar icon, `256×80` banner) using a single 28-color palette
-and lives in [`docs/design`](docs/design): the README banner, the 1024 px app
-icon, and the mascot on a transparent background.
+The brand artwork lives in [`docs/design`](docs/design): an impasto oil-painted
+GNSS field scene — a survey antenna dome on a tripod, a field receiver on a
+sunlit meadow, and satellites arcing overhead — as the README banner
+(`banner.png`) and the default 1024 px dark and light app icons (`app-icon.png`
+and `app-icon-light.png`). The classic pixel-art icon set is kept in
+[`docs/design/pixel`](docs/design/pixel) as an optional style.
 
 ## Why we build it
 
