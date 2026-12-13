@@ -185,6 +185,7 @@ fn a_tool_call_reads_the_receivers_of_the_app_that_wrote_the_agent_file() {
     let context = Context {
         roster,
         record_root: config.root.join("sessions"),
+        actions: None,
     };
     let token = AgentFile::new_token().unwrap();
     let server = Server::start(context, token.clone()).unwrap();

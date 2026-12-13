@@ -1,23 +1,29 @@
 //! The agent slice in the app. `docs/ARCHITECTURE.md` shows the path of a
-//! call ("How an agent reads a receiver").
+//! call ("How an agent reads and operates a receiver").
 //!
 //! - The app starts the link of `gnss-mcp` and writes the agent file, so
 //!   that a tool call can read the open receivers.
 //! - `ubloxide mcp` is the command that an agent starts. It opens no
 //!   window: it speaks MCP on stdin and stdout and sends each tool call to
 //!   the app that wrote the agent file.
+//! - An action of an agent, such as a restart, goes from the link thread
+//!   to the workspace as a [`Request`]. `app/agent_actions.rs` runs it on
+//!   the UI thread, after the user allowed it.
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use gnss_link::Roster;
+use gnss_mcp::actions::{self, Action, Host};
 use gnss_mcp::agent_file::{self, AgentFile};
 use gnss_mcp::link::Server;
 use gnss_mcp::tools::Error;
 use gnss_mcp::{Context, stdio};
 use gpui_kit::{App, Global};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::settings;
 
@@ -62,6 +68,100 @@ pub enum Status {
     Failed(String),
 }
 
+/// Whether an agent can change something: connect a receiver, set its
+/// messages, record, or restart it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActionMode {
+    /// Each action call fails and says how the user turns the actions on.
+    #[default]
+    Off,
+    /// The app asks the user to allow each action.
+    Ask,
+    /// Each action runs with no question, until the app closes.
+    Allow,
+}
+
+impl ActionMode {
+    pub const ALL: [Self; 3] = [Self::Off, Self::Ask, Self::Allow];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Ask => "Ask me",
+            Self::Allow => "Allow",
+        }
+    }
+
+    /// The text in the settings file. `Allow` does not last from one run
+    /// to the next: an app that starts must not act with no question
+    /// because of a choice of last week.
+    fn saved_key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Ask | Self::Allow => "ask",
+        }
+    }
+
+    fn from_saved(key: Option<&str>) -> Self {
+        match key {
+            Some("ask") => Self::Ask,
+            _ => Self::Off,
+        }
+    }
+
+    fn from_u8(value: u8) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|mode| *mode as u8 == value)
+            .unwrap_or_default()
+    }
+}
+
+/// Where the result of one action goes: back to the tool call that waits
+/// on the link thread.
+pub struct Reply(mpsc::SyncSender<Result<Value, String>>);
+
+impl Reply {
+    /// The text of an error is for the agent.
+    pub fn send(self, result: Result<Value, String>) {
+        // The call gave up when nobody listens.
+        let _ = self.0.try_send(result);
+    }
+}
+
+/// One action of an agent, on its way to the workspace.
+pub struct Request {
+    pub action: Action,
+    pub reply: Reply,
+}
+
+/// The app, as the action tools see it from the link thread.
+#[derive(Debug)]
+struct AppHost {
+    mode: Arc<AtomicU8>,
+    requests: async_channel::Sender<Request>,
+}
+
+impl Host for AppHost {
+    fn run(&self, action: Action) -> Result<Value, String> {
+        if ActionMode::from_u8(self.mode.load(Ordering::Relaxed)) == ActionMode::Off {
+            return Err(actions::OFF.to_owned());
+        }
+        let (reply, answer) = mpsc::sync_channel(1);
+        let request = Request {
+            action,
+            reply: Reply(reply),
+        };
+        // The workspace is gone while the app quits.
+        if self.requests.send_blocking(request).is_err() {
+            return Err(actions::NO_REPLY.to_owned());
+        }
+        answer
+            .recv_timeout(actions::ASK_WAIT + actions::RUN_WAIT)
+            .unwrap_or_else(|_| Err(actions::NO_REPLY.to_owned()))
+    }
+}
+
 /// The link of this run. The workspace makes it; Settings turns it on and
 /// off.
 struct AgentLink {
@@ -72,6 +172,8 @@ struct AgentLink {
     /// they are.
     saves: bool,
     on: bool,
+    /// The [`ActionMode`], which the link thread reads too.
+    actions: Arc<AtomicU8>,
     running: Option<Running>,
     problem: Option<String>,
     /// How long the start of the link took when the app started.
@@ -124,6 +226,21 @@ impl AgentLink {
             }
         }
     }
+
+    fn action_mode(&self) -> ActionMode {
+        ActionMode::from_u8(self.actions.load(Ordering::Relaxed))
+    }
+
+    /// Keeps the choices for the next run. A failure only loses them, so
+    /// it has no report.
+    fn save(&self) {
+        if self.saves {
+            let _ = settings::save_agents(json!({
+                "link": self.on,
+                "actions": self.action_mode().saved_key(),
+            }));
+        }
+    }
 }
 
 /// Starts the link when the user did not turn it off.
@@ -132,15 +249,32 @@ impl AgentLink {
 /// the user runs it: the start of the link is in the startup time, and its
 /// thread is in the idle CPU. Such a run reads and writes no settings, and
 /// its agent file is in the temp folder.
-pub fn init(roster: Roster, record_root: PathBuf, measurement: bool, cx: &mut App) {
-    let on = measurement
-        || settings::load_agents().unwrap_or_default()["link"]
-            .as_bool()
-            .unwrap_or(true);
+///
+/// Returns the actions of agents as they come. The workspace runs them.
+pub fn init(
+    roster: Roster,
+    record_root: PathBuf,
+    measurement: bool,
+    cx: &mut App,
+) -> async_channel::Receiver<Request> {
+    let saved = if measurement {
+        Value::Null
+    } else {
+        settings::load_agents().unwrap_or_default()
+    };
+    let on = saved["link"].as_bool().unwrap_or(true);
+    let mode = ActionMode::from_saved(saved["actions"].as_str());
+    let actions = Arc::new(AtomicU8::new(mode as u8));
+    let (requests, incoming) = async_channel::unbounded();
+    let host = AppHost {
+        mode: actions.clone(),
+        requests,
+    };
     let mut link = AgentLink {
         context: Context {
             roster,
             record_root,
+            actions: Some(Arc::new(host)),
         },
         path: if measurement {
             Some(measurement_file_path())
@@ -149,6 +283,7 @@ pub fn init(roster: Roster, record_root: PathBuf, measurement: bool, cx: &mut Ap
         },
         saves: !measurement,
         on,
+        actions,
         running: None,
         problem: None,
         start_cost: Duration::ZERO,
@@ -163,6 +298,7 @@ pub fn init(roster: Roster, record_root: PathBuf, measurement: bool, cx: &mut Ap
         async {}
     })
     .detach();
+    incoming
 }
 
 /// How long the start of the link took when the app started: the token,
@@ -190,8 +326,21 @@ pub fn set_on(on: bool, cx: &mut App) {
     let link = cx.global_mut::<AgentLink>();
     link.on = on;
     link.apply();
-    if link.saves {
-        let _ = settings::save_agents(json!({ "link": on }));
+    link.save();
+}
+
+/// Off before the workspace started the link.
+pub fn action_mode(cx: &App) -> ActionMode {
+    cx.try_global::<AgentLink>()
+        .map_or(ActionMode::Off, AgentLink::action_mode)
+}
+
+/// Sets whether an agent can change something. The next action call sees
+/// the new value.
+pub fn set_action_mode(mode: ActionMode, cx: &mut App) {
+    if let Some(link) = cx.try_global::<AgentLink>() {
+        link.actions.store(mode as u8, Ordering::Relaxed);
+        link.save();
     }
 }
 

@@ -72,7 +72,7 @@ fn tool_names(result: &Value) -> Vec<&str> {
         .collect()
 }
 
-const TOOLS: [&str; 9] = [
+const TOOLS: [&str; 15] = [
     "list_receivers",
     "receiver_status",
     "signals",
@@ -82,6 +82,12 @@ const TOOLS: [&str; 9] = [
     "history",
     "events",
     "recordings",
+    "list_ports",
+    "connect_receiver",
+    "set_messages",
+    "start_recording",
+    "stop_recording",
+    "restart_receiver",
 ];
 
 #[test]
@@ -260,7 +266,7 @@ fn refuses_what_it_cannot_serve_with_the_error_of_the_specification() {
             modern(
                 5,
                 "tools/call",
-                json!({"name": "restart_receiver", "arguments": {}}),
+                json!({"name": "show_view", "arguments": {}}),
             ),
             modern(6, "tools/call", json!({"arguments": {}})),
             modern(7, "resources/list", json!({})),
@@ -304,10 +310,7 @@ fn refuses_what_it_cannot_serve_with_the_error_of_the_specification() {
     assert_eq!(unsupported["data"]["requested"], "1900-01-01");
     let supported = unsupported["data"]["supported"].as_array().unwrap();
     assert!(supported.contains(&json!("2026-07-28")) && supported.contains(&json!("2025-11-25")));
-    assert_eq!(
-        answers[4]["error"]["message"],
-        "Unknown tool: restart_receiver"
-    );
+    assert_eq!(answers[4]["error"]["message"], "Unknown tool: show_view");
 }
 
 #[test]
@@ -411,6 +414,7 @@ fn reaches_the_running_app_through_the_agent_file() {
     let context = Context {
         roster,
         record_root: dir.join("recordings"),
+        actions: None,
     };
     let token = AgentFile::new_token().unwrap();
     let server = Server::start(context.clone(), token.clone()).unwrap();

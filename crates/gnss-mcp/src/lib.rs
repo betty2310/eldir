@@ -12,6 +12,8 @@
 //! - [`tools`] holds the tools: their names, the descriptions the agent
 //!   reads, and the code that makes each result from the newest
 //!   [`Snapshot`](gnss_link::Snapshot) of a receiver.
+//! - [`actions`] is what an agent can make the app do, and the door
+//!   through which the app gets it.
 //! - [`link`] carries a tool call from another process to the app. The app
 //!   starts one thread that listens on this computer only.
 //! - [`stdio`] speaks MCP to the agent, for the command `ubloxide mcp`.
@@ -22,6 +24,7 @@
 //! threads and the UI thread do no work for it. This crate has no UI code,
 //! so the tests call each tool through the real link without a window.
 
+pub mod actions;
 pub mod agent_file;
 pub mod link;
 pub mod stdio;

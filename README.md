@@ -62,14 +62,14 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
   timeline.
 - **One tab per receiver,** with a bar that shows the fix, RTK, jamming,
   spoofing, and recording state of every receiver.
-- **An agent can inspect the receivers.** `ubloxide mcp` is an MCP server
-  for agents such as Amp and Claude Code. See "Agents" below.
+- **An agent can inspect and operate the receivers.** `ubloxide mcp` is an
+  MCP server for agents such as Amp and Claude Code. See "Agents" below.
 
 ## Agents
 
 An agent can read the receivers that are open in the app: live receivers
-and replays. It reads what the views show, and it sends nothing to a
-receiver.
+and replays. It reads what the views show. When you allow it, an agent can
+also connect receivers, turn on their messages, record, and restart them.
 
 1. Start ubloxide.
 2. Open Settings. The Agents section has one line for Amp and one for
@@ -96,6 +96,30 @@ receiver.
 | `history` | A value over time, such as the horizontal accuracy, the C/N0, or the AGC. |
 | `events` | The replay timeline: fix changes, jamming and spoofing changes, restarts, and first fixes. |
 | `recordings` | The session folders on disk, and the timeline of one session. |
+| `list_ports` | The serial ports of the computer, and which of them are u-blox USB ports. |
+
+These tools only read. The tools below are actions. They are off until you
+set Settings > Agents > Actions:
+
+- **Off** (the default): each action call fails, and its result tells the
+  agent how you turn the actions on.
+- **Ask me:** the app asks you to allow each action, with what it changes.
+  The call waits 60 seconds for your answer. No answer is a refusal.
+- **Allow:** actions run with no question until the app closes. The next
+  start of the app is "Ask me" again. Use it for a test series that runs
+  alone, such as 20 cold starts to measure the time to first fix.
+
+| Action | What it does in the app |
+|---|---|
+| `connect_receiver` | Opens each u-blox USB port (`all`), one serial port, or a TCP address, each in a new tab. It opens no file. |
+| `set_messages` | Turns on all UBX and NMEA messages of one live receiver, or restores its earlier outputs. |
+| `start_recording`, `stop_recording` | One recording session for all live receivers, as the Record button. |
+| `restart_receiver` | A cold, warm, or hot start of one live receiver or of all of them. |
+
+The window shows each action as if you did it: the new tab, the recording
+strip, the restart in the status bar, and a toast "Agent action". So you
+can ask an agent "open all receivers and tell me their state" and use the
+window as before.
 
 The agent starts `ubloxide mcp`, which opens no window. This command talks
 to the running app on `127.0.0.1` with a token that the app writes to

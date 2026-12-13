@@ -266,6 +266,47 @@ fn agents(status: &agent::Status, setups: &[(&'static str, String)], cx: &App) -
                 .child("Only agents on this computer can connect. To add ubloxide to an agent, run the line of the agent in a terminal. For another agent, put the JSON in its MCP config."),
         )
         .children(lines)
+        .child(agent_actions(agent::action_mode(cx), cx))
+}
+
+/// Whether an agent can change something, and what the choice means.
+fn agent_actions(current: agent::ActionMode, cx: &App) -> Div {
+    let theme = cx.theme();
+    let buttons = agent::ActionMode::ALL.into_iter().map(|mode| {
+        Button::new(("agent-actions", mode as usize))
+            .flex_1()
+            .label(mode.label())
+            .selected(mode == current)
+            .when(mode == current, |button| button.primary())
+            .on_click(move |_, window, cx| {
+                agent::set_action_mode(mode, cx);
+                window.refresh();
+            })
+    });
+    let (note, color) = match current {
+        agent::ActionMode::Off => (
+            "Agents can only read. They cannot connect, record, set messages, or restart a receiver.",
+            theme.muted_foreground,
+        ),
+        agent::ActionMode::Ask => (
+            "The app asks you before an agent connects, records, sets messages, or restarts a receiver.",
+            theme.muted_foreground,
+        ),
+        agent::ActionMode::Allow => (
+            "Agents connect, record, set messages, and restart receivers with no question, until the app closes.",
+            theme.warning,
+        ),
+    };
+    v_flex()
+        .gap_1()
+        .child(row(
+            "Actions",
+            ButtonGroup::new("agent-actions")
+                .small()
+                .w_full()
+                .children(buttons),
+        ))
+        .child(div().pl(px(92.)).text_xs().text_color(color).child(note))
 }
 
 fn row(label: &'static str, control: impl IntoElement) -> Div {

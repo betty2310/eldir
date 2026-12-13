@@ -1,9 +1,11 @@
 //! The tools: what an agent reads about each one, and the call of each.
 //!
 //! A tool is a function from the [`Context`] and the arguments to a JSON
-//! value. It reads the newest snapshot of a receiver and sends nothing to
-//! it. The texts here are what the agent reads to choose a tool, so each
-//! one says first what the tool returns and when to use it.
+//! value. A read tool reads the newest snapshot of a receiver and sends
+//! nothing to it. An action tool (`actions.rs`) gives one
+//! [`Action`](crate::actions::Action) to the app. The texts here are what
+//! the agent reads to choose a tool, so each one says first what the tool
+//! does and when to use it.
 //!
 //! The results follow the same rules in all tools:
 //!
@@ -14,6 +16,7 @@
 //!   separate field, because an attack can move it.
 //! - A long list is `columns` and `rows`, and it says what it left out.
 
+mod actions;
 mod events;
 mod history;
 mod messages;
@@ -28,7 +31,20 @@ use serde_json::{Value, json};
 use crate::Context;
 
 /// What an agent reads about the server before it sees the tools.
-pub const INSTRUCTIONS: &str = "ubloxide is a desktop app that shows u-blox ZED-F9P and ZED-F9K GNSS receivers. These tools read the receivers that are open in the app now: live receivers on serial or TCP, and .ubx recordings in replay. They read only; they send nothing to a receiver. Start with `list_receivers`. With one receiver open, `receiver_status` with no arguments gives its full state. In a result, a name ends with its unit, `age_s` is the seconds since the newest data of that receiver, and null means the receiver did not report the value. `utc` is the time of the computer; `receiver_utc` is the time the receiver reports, which an attack can move. A recording with no time index has `stream_s`, the seconds since its start, in place of `utc`.";
+pub const INSTRUCTIONS: &str = "ubloxide is a desktop app that shows u-blox ZED-F9P and ZED-F9K GNSS receivers. These tools work on the receivers that are open in the app now: live receivers on serial or TCP, and .ubx recordings in replay. Start with `list_receivers`. With one receiver open, `receiver_status` with no arguments gives its full state. Most tools only read and send nothing to a receiver. Five tools are actions: `connect_receiver`, `set_messages`, `start_recording`, `stop_recording`, and `restart_receiver`. An action shows in the app window, and it runs only when the user turned on Agent actions in the app; the result of a call says so when they are off. In a result, a name ends with its unit, `age_s` is the seconds since the newest data of that receiver, and null means the receiver did not report the value. `utc` is the time of the computer; `receiver_utc` is the time the receiver reports, which an attack can move. A recording with no time index has `stream_s`, the seconds since its start, in place of `utc`.";
+
+/// The tools that change something. The app runs them only when the user
+/// allows it, and a call can wait for the answer of the user.
+pub const ACTIONS: [&str; 5] = [
+    "connect_receiver",
+    "set_messages",
+    "start_recording",
+    "stop_recording",
+    "restart_receiver",
+];
+
+/// What the description of each action tool ends with.
+const ACTION: &str = "This tool is an action. It runs only when the user set Agent actions to \"Ask me\" or \"Allow\" in ubloxide (Settings > Agents). With \"Ask me\" the app asks the user to allow each call, and the call waits up to 60 seconds for the answer.";
 
 /// Why a call gave no result.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,8 +148,87 @@ pub fn definitions() -> &'static [Value] {
                 }),
                 &[],
             ),
+            tool(
+                "list_ports",
+                "Serial ports",
+                "Lists the serial ports of this computer, each with its kind (\"u-blox USB\", \"USB serial adapter\", or \"Serial port\"), its USB product text, and its receiver number when it is open in the app. Use it to find the `port` for `connect_receiver`. It opens no port and sends nothing.",
+                json!({}),
+                &[],
+            ),
+            action(
+                "connect_receiver",
+                "Connect receivers",
+                &format!("Opens receivers in the ubloxide app: each one gets a row in the sidebar and a tab, and the app asks it for its firmware version (MON-VER). Use it when the user asks to open or connect receivers. Set one of `all`, `port`, or `tcp`. The result lists the new `receiver` numbers. A serial port opens in one program at a time, so a port that u-center holds fails; `list_receivers` then shows the link state \"failed\" with the reason. It opens no .ubx file. {ACTION}"),
+                json!({
+                    "all": {"type": "boolean", "description": "True opens each u-blox USB port that is not open in the app yet. Use it for \"open all receivers\"."},
+                    "port": {"type": "string", "description": "One serial port by its name in `list_ports`, such as \"COM5\" or \"/dev/ttyACM0\"."},
+                    "baud": {"type": "integer", "minimum": 1, "description": "The baud rate for `port`, such as 38400. Omit it: the USB port of a receiver ignores it, and for a UART adapter the app finds the rate, which takes some seconds."},
+                    "tcp": {"type": "string", "description": "A receiver behind a TCP socket, as HOST:PORT, such as \"192.168.1.20:2101\"."},
+                }),
+                &[],
+                false,
+            ),
+            action(
+                "set_messages",
+                "Set output messages",
+                &format!("Turns on all UBX and NMEA output messages of one live receiver (`all_on`), or puts back the outputs that the receiver had before the app turned them on (`restore`). Use `all_on` when `receiver_status` has types in `not_received`, so that the other tools get the signals and the jamming and spoofing state. The change is in the RAM of the receiver: a restart or a power cycle undoes it. {ACTION}"),
+                json!({
+                    "mode": {"type": "string", "enum": ["all_on", "restore"], "description": "`all_on` turns on all messages. `restore` works only after `all_on` or a recording of this run of the app."},
+                    "receiver": receiver(),
+                }),
+                &["mode"],
+                true,
+            ),
+            action(
+                "start_recording",
+                "Start recording",
+                &format!("Starts one recording session for all live receivers: a new session folder with one .ubx file for each receiver and a timeline. Each receiver first turns on all messages. It fails when a recording already runs or when no live receiver is open. {ACTION}"),
+                json!({}),
+                &[],
+                false,
+            ),
+            action(
+                "stop_recording",
+                "Stop recording",
+                &format!("Stops the recording of all receivers and returns the files that it wrote. It fails when no recording runs. Use it only when the user asks to stop, because a recording that stops early loses the rest of a test. {ACTION}"),
+                json!({}),
+                &[],
+                true,
+            ),
+            action(
+                "restart_receiver",
+                "Restart receivers",
+                &format!("Sends a cold, warm, or hot start (UBX-CFG-RST) to one live receiver, or to all live receivers when `receiver` is omitted. Use it only when the user asks for a restart, for example to measure the time to first fix. The receiver loses its fix, its link drops, and the app connects again. The call returns when the command is sent, not when the fix is back. {ACTION}"),
+                json!({
+                    "kind": {"type": "string", "enum": ["cold", "warm", "hot"], "description": "`cold` clears all navigation data: ephemeris, almanac, position, and time. `warm` clears the ephemeris. `hot` keeps all, as after a short power cut."},
+                    "receiver": {"type": "string", "description": "The `receiver` number from `list_receivers`, such as \"1\", or the label of the receiver. Omit it to restart all live receivers."},
+                }),
+                &["kind"],
+                true,
+            ),
         ]
     })
+}
+
+/// A tool that changes something. `destructive` is for a change that is
+/// more than an addition: one that takes something away, such as the fix
+/// of a receiver.
+fn action(
+    name: &str,
+    title: &str,
+    description: &str,
+    properties: Value,
+    required: &[&str],
+    destructive: bool,
+) -> Value {
+    let mut definition = tool(name, title, description, properties, required);
+    definition["annotations"] = json!({
+        "readOnlyHint": false,
+        "destructiveHint": destructive,
+        "idempotentHint": false,
+        "openWorldHint": false,
+    });
+    definition
 }
 
 fn tool(name: &str, title: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -174,6 +269,12 @@ pub fn call(cx: &Context, name: &str, args: &Value) -> Result<Value, Error> {
         "history" => history::history(cx, args),
         "events" => events::events(cx, args),
         "recordings" => events::recordings(cx, args),
+        "list_ports" => actions::list_ports(cx),
+        "connect_receiver" => actions::connect_receiver(cx, args),
+        "set_messages" => actions::set_messages(cx, args),
+        "start_recording" => actions::start_recording(cx),
+        "stop_recording" => actions::stop_recording(cx),
+        "restart_receiver" => actions::restart_receiver(cx, args),
         _ => return Err(Error::UnknownTool(name.to_owned())),
     };
     result.map_err(Error::Failed)
