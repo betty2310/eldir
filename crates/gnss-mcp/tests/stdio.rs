@@ -417,7 +417,7 @@ fn reaches_the_running_app_through_the_agent_file() {
         actions: None,
     };
     let token = AgentFile::new_token().unwrap();
-    let server = Server::start(context.clone(), token.clone()).unwrap();
+    let server = Server::start(context.clone(), token.clone(), None).unwrap();
     let file = AgentFile {
         port: server.port(),
         token,
@@ -454,7 +454,7 @@ fn reaches_the_running_app_through_the_agent_file() {
         NOT_RUNNING
     );
     let second = AgentFile {
-        port: Server::start(context.clone(), "second".to_owned())
+        port: Server::start(context.clone(), "second".to_owned(), None)
             .unwrap()
             .port(),
         token: "second".to_owned(),
@@ -466,7 +466,7 @@ fn reaches_the_running_app_through_the_agent_file() {
         NOT_RUNNING
     );
     let token = AgentFile::new_token().unwrap();
-    let third = Server::start(context, token.clone()).unwrap();
+    let third = Server::start(context, token.clone(), None).unwrap();
     let third_file = AgentFile {
         port: third.port(),
         token,

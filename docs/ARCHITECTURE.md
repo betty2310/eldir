@@ -124,6 +124,23 @@ more step, because the app must run it on the UI thread.
    dialog with Allow and Deny; no answer in 60 seconds is a refusal. With
    "Off", the default, the call fails before it reaches the workspace.
 
+The window shows which agents are connected, with no timer.
+
+1. `ubloxide mcp` gets the name of the agent from MCP: `clientInfo` of the
+   handshake, or of each request in the revision with no handshake
+   (`gnss-mcp/src/stdio.rs`). The agent gives this text itself, so the app
+   cleans it and only shows it (`gnss-mcp/src/presence.rs`).
+2. The command sends the name to the app in one line after the token and
+   holds that connection open (`Client` in `gnss-mcp/src/agent_file.rs`,
+   `Session` in `gnss-mcp/src/link.rs`). Each start of the link has a new
+   token, so the command sends the name again when the agent file changed.
+3. The link reports the agent as connected until that connection closes:
+   the command ended, or the link closed. The thread of the connection
+   sleeps in the system until then.
+4. The report goes to the workspace on the channel of the actions. The
+   workspace shows a toast "Agent connected" and a mark in the status bar
+   while an agent is connected (`ubloxide/src/app/agent_actions.rs`).
+
 A tool result is compact JSON. A name ends with its unit, `age_s` is the
 time since the newest data, and a long list is `columns` and `rows` with a
 count of what it left out. The text of each tool in `tools/mod.rs` is what

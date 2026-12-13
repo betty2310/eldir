@@ -2,7 +2,7 @@
 //!
 //! [`serve`] reads one JSON-RPC message from each line and writes one line
 //! for each answer. It offers the tools of [`crate::tools`] and gives each
-//! tool call to a function, which `ubloxide mcp` connects to the app.
+//! tool call to a [`Backend`], which `ubloxide mcp` connects to the app.
 //!
 //! MCP changed how a client starts. The server speaks both forms, and the
 //! first messages of the client select one:
@@ -21,6 +21,7 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{Value, json};
 
+use crate::presence::AgentInfo;
 use crate::tools::{self, Error};
 
 /// The revision with no handshake.
@@ -31,6 +32,7 @@ pub const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-1
 
 const PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
+const CLIENT_INFO: &str = "io.modelcontextprotocol/clientInfo";
 const SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
 
 /// How long a client can keep the tool list. The list of one build does
@@ -44,15 +46,32 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 const UNSUPPORTED_VERSION: i64 = -32022;
 
-/// Serves one client until `input` ends. `call` runs one tool with its
-/// arguments.
+/// What the server needs from the app. A function that runs one tool with
+/// its arguments is a backend that does not use the name of the agent.
+pub trait Backend {
+    /// The agent said who it is: once in the handshake, or with each
+    /// request of the revision that has none. An agent that gives no name
+    /// has an [`AgentInfo`] with no name.
+    fn agent(&mut self, _agent: AgentInfo) {}
+
+    /// Runs one tool with its arguments.
+    fn call(&mut self, tool: &str, args: &Value) -> Result<Value, Error>;
+}
+
+impl<F: FnMut(&str, &Value) -> Result<Value, Error>> Backend for F {
+    fn call(&mut self, tool: &str, args: &Value) -> Result<Value, Error> {
+        self(tool, args)
+    }
+}
+
+/// Serves one client until `input` ends.
 pub fn serve(
     mut input: impl BufRead,
     mut output: impl Write,
-    call: impl FnMut(&str, &Value) -> Result<Value, Error>,
+    backend: impl Backend,
 ) -> io::Result<()> {
     let mut server = Server {
-        call,
+        backend,
         legacy: false,
     };
     let mut line = Vec::new();
@@ -74,8 +93,8 @@ pub fn serve(
     }
 }
 
-struct Server<C> {
-    call: C,
+struct Server<B> {
+    backend: B,
     /// The client sent `initialize`, so its requests have no version.
     legacy: bool,
 }
@@ -99,7 +118,7 @@ fn versions() -> Vec<&'static str> {
     std::iter::once(MODERN).chain(LEGACY).collect()
 }
 
-impl<C: FnMut(&str, &Value) -> Result<Value, Error>> Server<C> {
+impl<B: Backend> Server<B> {
     /// The answer to one message, or None for a message that gets none.
     fn answer(&mut self, line: &[u8]) -> Option<Value> {
         let error = |id: Value, (code, message, data): Refusal| {
@@ -141,6 +160,8 @@ impl<C: FnMut(&str, &Value) -> Result<Value, Error>> Server<C> {
     fn request(&mut self, method: &str, params: &Value) -> Result<Value, Refusal> {
         if method == "initialize" {
             self.legacy = true;
+            self.backend
+                .agent(AgentInfo::from_json(&params["clientInfo"]));
             // The version of the client when the server has it, else the
             // newest that the server has. The client then decides.
             let asked = params["protocolVersion"].as_str();
@@ -166,6 +187,7 @@ impl<C: FnMut(&str, &Value) -> Result<Value, Error>> Server<C> {
                         ),
                     ));
                 }
+                self.backend.agent(AgentInfo::from_json(&meta[CLIENT_INFO]));
                 let mut result = self.dispatch(method, params, true)?;
                 result["resultType"] = "complete".into();
                 result["_meta"] = json!({SERVER_INFO: server_info()});
@@ -229,7 +251,7 @@ impl<C: FnMut(&str, &Value) -> Result<Value, Error>> Server<C> {
         if !tools::definitions().iter().any(|tool| tool["name"] == name) {
             return Err(unknown());
         }
-        let (text, is_error) = match (self.call)(name, &params["arguments"]) {
+        let (text, is_error) = match self.backend.call(name, &params["arguments"]) {
             // The result as compact JSON text. It is not also in
             // `structuredContent`: a client that gives both to its model
             // would send each result two times.

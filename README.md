@@ -121,6 +121,13 @@ strip, the restart in the status bar, and a toast "Agent action". So you
 can ask an agent "open all receivers and tell me their state" and use the
 window as before.
 
+The window also shows which agents are connected. When an agent connects,
+a toast "Agent connected" gives its name and what the Actions setting lets
+it do. While an agent stays connected, the status bar shows its name, or
+the number of agents with their names in the tooltip. The name is what the
+agent says about itself. An agent that started before the app shows with
+its next request.
+
 The agent starts `ubloxide mcp`, which opens no window. This command talks
 to the running app on `127.0.0.1` with a token that the app writes to
 `agent.json` in its config folder, where only you can read it. No other

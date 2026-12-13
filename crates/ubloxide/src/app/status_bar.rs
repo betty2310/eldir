@@ -93,6 +93,7 @@ pub fn render(
                 .children(left),
         )
         .children(alerts)
+        .children(super::agent_actions::status_mark(cx))
         .children(active.and_then(|tab| {
             let pvt = tab.receiver().read(cx).state().pvt.pvt.as_ref()?;
             let (_, _, _, hour, minute, second) = pvt.utc;

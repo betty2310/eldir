@@ -6,27 +6,32 @@
 //! Agent actions set to "Ask me", the workspace first asks the user in a
 //! dialog. The user has 60 seconds; no answer is a refusal. One question
 //! shows at a time, and an action that comes while it shows fails at once.
+//!
+//! The window also shows which agents are connected: a toast when one
+//! connects, and a mark in the status bar until it leaves.
 
 use gnss_link::source::serial::{self, BAUD_RATES};
 use gnss_link::tasks::reset::ResetKind;
 use gnss_link::{ReceiverConfig, SourceSpec};
 use gnss_mcp::actions::{self, Action, Endpoint, ReceiverRef};
-use gpui_kit::component::WindowExt as _;
+use gnss_mcp::presence::AgentInfo;
 use gpui_kit::component::dialog::DialogId;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Icon, IconName, Sizable as _, WindowExt as _, h_flex};
 use gpui_kit::*;
 use serde_json::{Value, json};
 
 use super::workspace::Workspace;
 use super::{connect, recording, reset, toasts};
-use crate::agent::{self, ActionMode, Reply, Request};
+use crate::agent::{self, ActionMode, Event, Reply, Request};
 
 /// The agent actions of one workspace.
 pub struct AgentActions {
     /// The action that waits for the answer of the user.
     question: Option<Question>,
-    /// Takes the actions as they come from the link thread. It sleeps
-    /// until one comes.
-    _requests: Task<()>,
+    /// Takes the actions, and the agents that connect or leave, as they
+    /// come from the link threads. It sleeps until one comes.
+    _events: Task<()>,
 }
 
 struct Question {
@@ -38,14 +43,21 @@ struct Question {
 
 impl AgentActions {
     pub fn new(
-        requests: async_channel::Receiver<Request>,
+        events: async_channel::Receiver<Event>,
         window: &Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let task = cx.spawn_in(window, async move |workspace, cx| {
-            while let Ok(request) = requests.recv().await {
-                let handled = workspace.update_in(cx, |workspace, window, cx| {
-                    workspace.on_agent_request(request, window, cx);
+            while let Ok(event) = events.recv().await {
+                let handled = workspace.update_in(cx, |workspace, window, cx| match event {
+                    Event::Action(request) => workspace.on_agent_request(request, window, cx),
+                    Event::Presence(presence) => {
+                        if let Some(agent) = agent::note_presence(presence, cx) {
+                            workspace.show_agent_connected(&agent, cx);
+                        }
+                        // The mark in the status bar.
+                        cx.notify();
+                    }
                 });
                 if handled.is_err() {
                     return;
@@ -54,7 +66,7 @@ impl AgentActions {
         });
         Self {
             question: None,
-            _requests: task,
+            _events: task,
         }
     }
 }
@@ -133,11 +145,66 @@ fn question_text(action: &Action) -> (String, &'static str) {
 /// The title of the toast that shows an action of an agent.
 const TOAST_TITLE: &str = "Agent action";
 
+/// What the toast says when an agent connects: who it is, and what the
+/// setting lets it do.
+fn connected_text(agent: &AgentInfo, mode: ActionMode) -> String {
+    let name = agent.label();
+    match mode {
+        ActionMode::Off => {
+            format!("{name} can read the open receivers. Agent actions are off.")
+        }
+        ActionMode::Ask => format!(
+            "{name} can read the open receivers. The app asks you before the agent changes something."
+        ),
+        ActionMode::Allow => format!(
+            "{name} can read the open receivers. It can also connect, record, set messages, and restart receivers with no question."
+        ),
+    }
+}
+
+/// The mark in the status bar while an agent is connected: its name, or
+/// how many there are. The tooltip names each one.
+pub fn status_mark(cx: &App) -> Option<Stateful<Div>> {
+    let agents: Vec<&AgentInfo> = agent::connected(cx).collect();
+    let text = match agents.as_slice() {
+        [] => return None,
+        [agent] => agent.label().to_owned(),
+        agents => format!("{} agents", agents.len()),
+    };
+    let names: Vec<String> = agents
+        .iter()
+        .map(|agent| match &agent.version {
+            Some(version) => format!("{} {version}", agent.label()),
+            None => agent.label().to_owned(),
+        })
+        .collect();
+    let tip = format!("Connected agents: {}", names.join(", "));
+    Some(
+        h_flex()
+            .id("status-agents")
+            .flex_shrink_0()
+            .gap_1()
+            .child(Icon::new(IconName::Bot).xsmall())
+            .child(text)
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)),
+    )
+}
+
 impl Workspace {
     /// The question that shows now.
     fn agent_question(&mut self) -> &mut Option<Question> {
         let actions = self.agent_actions.as_mut();
         &mut actions.expect("the workspace made it").question
+    }
+
+    fn show_agent_connected(&mut self, agent: &AgentInfo, cx: &App) {
+        let mode = agent::action_mode(cx);
+        let text = connected_text(agent, mode);
+        // An agent that can act with no question is worth a second look.
+        self.toast(match mode {
+            ActionMode::Allow => toasts::warning("Agent connected", text),
+            ActionMode::Off | ActionMode::Ask => toasts::info("Agent connected", text),
+        });
     }
 
     /// Runs the action, or asks the user first when the setting says so.

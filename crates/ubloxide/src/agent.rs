@@ -9,6 +9,8 @@
 //! - An action of an agent, such as a restart, goes from the link thread
 //!   to the workspace as a [`Request`]. `app/agent_actions.rs` runs it on
 //!   the UI thread, after the user allowed it.
+//! - An agent that connects or leaves goes the same way as a
+//!   [`Presence`], so that the window shows who is connected.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,8 +20,9 @@ use std::time::{Duration, Instant};
 
 use gnss_link::Roster;
 use gnss_mcp::actions::{self, Action, Host};
-use gnss_mcp::agent_file::{self, AgentFile};
+use gnss_mcp::agent_file::{self, AgentFile, Client};
 use gnss_mcp::link::Server;
+use gnss_mcp::presence::{AgentInfo, Presence, Watch};
 use gnss_mcp::tools::Error;
 use gnss_mcp::{Context, stdio};
 use gpui_kit::{App, Global};
@@ -45,18 +48,18 @@ fn measurement_file_path() -> PathBuf {
 }
 
 /// Runs `ubloxide mcp` until the agent closes stdin. It reads the agent
-/// file for each call, so it finds an app that started after it.
+/// file for each call, so it finds an app that started after it, and it
+/// tells that app which agent is connected.
 pub fn serve_stdio() -> io::Result<()> {
-    let path = file_path();
-    let call = |tool: &str, args: &serde_json::Value| {
-        match &path {
-        Some(path) => agent_file::call(path, tool, args),
-        None => Err(Error::Failed(
-            "ubloxide mcp cannot find the config folder of the user, so it cannot find the app. Start it as the user who runs ubloxide.".to_owned(),
-        )),
+    let (input, output) = (io::stdin().lock(), io::stdout().lock());
+    match file_path() {
+        Some(path) => stdio::serve(input, output, Client::new(path)),
+        None => stdio::serve(input, output, |_: &str, _: &Value| {
+            Err(Error::Failed(
+                "ubloxide mcp cannot find the config folder of the user, so it cannot find the app. Start it as the user who runs ubloxide.".to_owned(),
+            ))
+        }),
     }
-    };
-    stdio::serve(io::stdin().lock(), io::stdout().lock(), call)
 }
 
 /// What Settings shows for the link.
@@ -135,11 +138,17 @@ pub struct Request {
     pub reply: Reply,
 }
 
+/// What the link threads send to the workspace.
+pub enum Event {
+    Action(Request),
+    Presence(Presence),
+}
+
 /// The app, as the action tools see it from the link thread.
 #[derive(Debug)]
 struct AppHost {
     mode: Arc<AtomicU8>,
-    requests: async_channel::Sender<Request>,
+    events: async_channel::Sender<Event>,
 }
 
 impl Host for AppHost {
@@ -153,7 +162,7 @@ impl Host for AppHost {
             reply: Reply(reply),
         };
         // The workspace is gone while the app quits.
-        if self.requests.send_blocking(request).is_err() {
+        if self.events.send_blocking(Event::Action(request)).is_err() {
             return Err(actions::NO_REPLY.to_owned());
         }
         answer
@@ -174,6 +183,10 @@ struct AgentLink {
     on: bool,
     /// The [`ActionMode`], which the link thread reads too.
     actions: Arc<AtomicU8>,
+    /// Sends each agent that connects or leaves to the workspace.
+    watch: Watch,
+    /// The agents that are connected now, each with its number.
+    agents: Vec<(u64, AgentInfo)>,
     running: Option<Running>,
     problem: Option<String>,
     /// How long the start of the link took when the app started.
@@ -190,10 +203,10 @@ struct Running {
 }
 
 impl Running {
-    fn start(context: &Context, path: Option<&Path>) -> io::Result<Self> {
+    fn start(context: &Context, path: Option<&Path>, watch: &Watch) -> io::Result<Self> {
         let path = path.ok_or(io::ErrorKind::NotFound)?.to_owned();
         let token = AgentFile::new_token()?;
-        let server = Server::start(context.clone(), token.clone())?;
+        let server = Server::start(context.clone(), token.clone(), Some(watch.clone()))?;
         let file = AgentFile {
             port: server.port(),
             token,
@@ -220,7 +233,7 @@ impl AgentLink {
         self.running = None;
         self.problem = None;
         if self.on {
-            match Running::start(&self.context, self.path.as_deref()) {
+            match Running::start(&self.context, self.path.as_deref(), &self.watch) {
                 Ok(running) => self.running = Some(running),
                 Err(error) => self.problem = Some(error.to_string()),
             }
@@ -250,13 +263,14 @@ impl AgentLink {
 /// thread is in the idle CPU. Such a run reads and writes no settings, and
 /// its agent file is in the temp folder.
 ///
-/// Returns the actions of agents as they come. The workspace runs them.
+/// Returns the actions of agents, and the agents that connect or leave, as
+/// they come. The workspace runs and shows them.
 pub fn init(
     roster: Roster,
     record_root: PathBuf,
     measurement: bool,
     cx: &mut App,
-) -> async_channel::Receiver<Request> {
+) -> async_channel::Receiver<Event> {
     let saved = if measurement {
         Value::Null
     } else {
@@ -265,10 +279,18 @@ pub fn init(
     let on = saved["link"].as_bool().unwrap_or(true);
     let mode = ActionMode::from_saved(saved["actions"].as_str());
     let actions = Arc::new(AtomicU8::new(mode as u8));
-    let (requests, incoming) = async_channel::unbounded();
+    let (events, incoming) = async_channel::unbounded();
+    let watch: Watch = Arc::new({
+        let events = events.clone();
+        move |presence| {
+            // The channel has no limit, so this does not wait. The
+            // workspace is gone while the app quits.
+            let _ = events.send_blocking(Event::Presence(presence));
+        }
+    });
     let host = AppHost {
         mode: actions.clone(),
-        requests,
+        events,
     };
     let mut link = AgentLink {
         context: Context {
@@ -284,6 +306,8 @@ pub fn init(
         saves: !measurement,
         on,
         actions,
+        watch,
+        agents: Vec::new(),
         running: None,
         problem: None,
         start_cost: Duration::ZERO,
@@ -342,6 +366,32 @@ pub fn set_action_mode(mode: ActionMode, cx: &mut App) {
         link.actions.store(mode as u8, Ordering::Relaxed);
         link.save();
     }
+}
+
+/// Keeps the list of the connected agents current. Returns the agent that
+/// connected, which the workspace then shows.
+pub fn note_presence(presence: Presence, cx: &mut App) -> Option<AgentInfo> {
+    if !cx.has_global::<AgentLink>() {
+        return None;
+    }
+    let agents = &mut cx.global_mut::<AgentLink>().agents;
+    match presence {
+        Presence::Joined { id, agent } => {
+            agents.push((id, agent.clone()));
+            Some(agent)
+        }
+        Presence::Left { id } => {
+            agents.retain(|(connected, _)| *connected != id);
+            None
+        }
+    }
+}
+
+/// The agents that are connected now, in the order in which they came.
+pub fn connected(cx: &App) -> impl Iterator<Item = &AgentInfo> {
+    let link = cx.try_global::<AgentLink>();
+    link.into_iter()
+        .flat_map(|link| link.agents.iter().map(|(_, agent)| agent))
 }
 
 /// How the user adds this app to an agent: the name of the agent, and the

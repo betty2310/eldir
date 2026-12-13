@@ -47,7 +47,7 @@ impl App {
             actions: None,
         };
         Self {
-            server: Server::start(context, TOKEN.to_owned()).unwrap(),
+            server: Server::start(context, TOKEN.to_owned(), None).unwrap(),
             roster,
             root,
             handles: Vec::new(),
@@ -874,7 +874,7 @@ fn the_link_answers_only_a_connection_that_starts_with_the_token() {
         record_root: app.root.clone(),
         actions: None,
     };
-    let server = Server::start(context, TOKEN.to_owned()).unwrap();
+    let server = Server::start(context, TOKEN.to_owned(), None).unwrap();
     let port = server.port();
     drop(server);
     let closed = link::call(port, TOKEN, "list_receivers", &json!({}));

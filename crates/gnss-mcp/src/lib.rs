@@ -16,6 +16,8 @@
 //!   through which the app gets it.
 //! - [`link`] carries a tool call from another process to the app. The app
 //!   starts one thread that listens on this computer only.
+//! - [`presence`] is who the agents are that stay connected, so that the
+//!   app can show them.
 //! - [`stdio`] speaks MCP to the agent, for the command `ubloxide mcp`.
 //! - [`agent_file`] is how the command finds the app: the app writes its
 //!   port and its token to a file that only the user can read.
@@ -27,6 +29,7 @@
 pub mod actions;
 pub mod agent_file;
 pub mod link;
+pub mod presence;
 pub mod stdio;
 pub mod tools;
 
