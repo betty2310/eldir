@@ -132,6 +132,22 @@ pub struct Snapshot {
 
 type Slot = Arc<Mutex<Arc<Snapshot>>>;
 
+/// Reads the newest snapshot of one receiver from any thread, such as the
+/// thread that answers an agent. It does not keep the receiver thread
+/// alive: after the receiver closed, it gives the last snapshot.
+#[derive(Clone, Debug)]
+pub struct SnapshotReader(Slot);
+
+impl SnapshotReader {
+    /// The newest snapshot. This only copies a pointer.
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
 /// The UI's side of one receiver thread. Drop it to stop the thread.
 pub struct ReceiverHandle {
     source: SourceSpec,
@@ -189,10 +205,12 @@ impl ReceiverHandle {
 
     /// The newest snapshot. This only copies a pointer.
     pub fn snapshot(&self) -> Arc<Snapshot> {
-        self.latest
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.reader().snapshot()
+    }
+
+    /// A reader of the newest snapshot for another thread.
+    pub fn reader(&self) -> SnapshotReader {
+        SnapshotReader(self.latest.clone())
     }
 
     pub fn send(&self, command: Command) {

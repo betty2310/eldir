@@ -9,7 +9,9 @@
 use std::sync::Arc;
 
 use gnss_core::state::ReceiverState;
-use gnss_link::{Command, LinkStatus, ReceiverConfig, ReceiverHandle, Snapshot, SourceSpec};
+use gnss_link::{
+    Command, LinkStatus, ReceiverConfig, ReceiverHandle, Snapshot, SnapshotReader, SourceSpec,
+};
 use gpui_kit::*;
 
 pub struct Receiver {
@@ -63,6 +65,11 @@ impl Receiver {
     /// it builds its elements.
     pub fn snapshot(&self) -> &Arc<Snapshot> {
         &self.snapshot
+    }
+
+    /// A reader of the newest snapshot for a thread that is not the UI.
+    pub fn reader(&self) -> SnapshotReader {
+        self.handle.reader()
     }
 
     pub fn state(&self) -> &ReceiverState {

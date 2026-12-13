@@ -17,6 +17,7 @@
 
 pub mod receiver;
 pub mod recorder;
+pub mod roster;
 pub mod session;
 pub mod source;
 pub mod task;
@@ -25,5 +26,7 @@ pub mod timeline;
 
 pub use receiver::{
     Command, LinkState, LinkStatus, ReceiverConfig, ReceiverHandle, RecordingStatus, Snapshot,
+    SnapshotReader,
 };
+pub use roster::{Roster, RosterEntry};
 pub use source::{ReplayCommand, ReplayStatus, SourceSpec};
