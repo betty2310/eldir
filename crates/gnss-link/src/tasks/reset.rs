@@ -70,11 +70,6 @@ impl ResetKind {
         }
     }
 
-    /// The reset whose key is `key`.
-    pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.key() == key)
-    }
-
     /// The reset whose task has this name.
     pub fn of_task(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.label() == name)

@@ -1,8 +1,8 @@
 //! `events` and `recordings`: what occurred, and what is on disk.
 //!
 //! The events of the open receivers come from their snapshots: the fix,
-//! jamming, and spoofing events of the replay timeline, and the restarts
-//! that the app sent. The events of a recording session come from its
+//! restart, jamming, and spoofing events that the replay timeline marks,
+//! and the restarts that the app sent. The events of a recording session come from its
 //! `timeline.jsonl` (see [`gnss_link::timeline`]), which is also there
 //! after the app closed.
 
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::receivers::{add_outcome, level_text};
 use crate::Context;
-use crate::context::{NONE_OPEN, Target, int_arg, stamp, target, targets, text_arg};
+use crate::context::{NONE_OPEN, Target, int_arg, round, stamp, target, targets, text_arg};
 
 /// The most timeline lines of one session in a result. The newest are
 /// kept.
@@ -58,9 +58,22 @@ fn of_receiver(target: &Target, all: &mut Vec<(StreamTime, Value)>) {
     };
     let snapshot = &target.snapshot;
     for found in snapshot.state.events.events.iter() {
+        // What the receiver showed. A restart that the app sent is also in
+        // the runs below, with the time the app sent it and its start type.
+        let mut extra = json!({});
         let name = match found.kind {
             EventKind::FixGained => "fix gained".to_owned(),
             EventKind::FixLost => "fix lost".to_owned(),
+            EventKind::Restart(start) => {
+                if let Some(start) = start {
+                    extra["start"] = start.label().to_lowercase().into();
+                }
+                "receiver restarted".to_owned()
+            }
+            EventKind::FirstFix(ttff_ms) => {
+                extra["ttff_s"] = round(f64::from(ttff_ms) / 1000.0, 1);
+                "first fix after the restart".to_owned()
+            }
             EventKind::Jamming(level) if level.is_alert() => {
                 format!("jamming {}", level_text(level))
             }
@@ -70,11 +83,16 @@ fn of_receiver(target: &Target, all: &mut Vec<(StreamTime, Value)>) {
             }
             EventKind::Spoofing(_) => "spoofing ended".to_owned(),
         };
-        all.push((found.time, event(found.time, name)));
+        let mut event = event(found.time, name);
+        for (key, value) in extra.as_object().into_iter().flatten() {
+            event[key] = value.clone();
+        }
+        all.push((found.time, event));
     }
+    // What the app sent, and how it ended.
     for run in snapshot.link.runs.iter() {
         let name = match run.kind {
-            Some(kind) => kind.label().to_lowercase(),
+            Some(kind) => format!("{} sent", kind.label().to_lowercase()),
             None => "restart".to_owned(),
         };
         let mut event = event(run.at, name);

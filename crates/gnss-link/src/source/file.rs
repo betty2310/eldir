@@ -98,13 +98,18 @@ pub fn side_file(recording: &Path) -> std::path::PathBuf {
     name.into()
 }
 
-/// Reads a recording and its side file and finds its epochs and events.
+/// Reads a recording, its side file, and the timeline of its session, and
+/// finds its epochs and events.
 pub fn index(path: &Path) -> io::Result<ReplayIndex> {
     index_file(&mut File::open(path)?, path)
 }
 
 fn index_file(file: &mut File, path: &Path) -> io::Result<ReplayIndex> {
-    let mut builder = IndexBuilder::default();
+    let times = std::fs::read(side_file(path))
+        .ok()
+        .and_then(|bytes| TimeIndex::decode(&bytes));
+    let mut builder = IndexBuilder::new(times);
+    builder.add_logged(crate::timeline::read_runs(path));
     let mut buf = vec![0; 64 * 1024];
     loop {
         let len = file.read(&mut buf)?;
@@ -113,10 +118,7 @@ fn index_file(file: &mut File, path: &Path) -> io::Result<ReplayIndex> {
         }
         builder.push(&buf[..len]);
     }
-    let times = std::fs::read(side_file(path))
-        .ok()
-        .and_then(|bytes| TimeIndex::decode(&bytes));
-    Ok(builder.finish(times.as_ref()))
+    Ok(builder.finish())
 }
 
 impl FileSource {

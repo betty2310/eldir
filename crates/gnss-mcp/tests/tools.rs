@@ -5,11 +5,13 @@
 //! recordings, not from the crates of this project.
 
 use std::io::{Read as _, Write as _};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use gnss_core::time::StreamTime;
+use gnss_core::ubx::{self, MessageKey};
 use gnss_link::session::Session;
 use gnss_link::tasks::reset::ResetKind;
 use gnss_link::timeline::{self, Note, TimelineWriter};
@@ -79,6 +81,11 @@ impl App {
                 snapshot.link.state == LinkState::Ended
             }),
         }
+        self.add(handle);
+    }
+
+    /// Puts a receiver in the list of open receivers, as the workspace does.
+    fn add(&mut self, handle: ReceiverHandle) {
         self.handles.push(handle);
         let entries = self.handles.iter().map(|handle| RosterEntry {
             label: handle.source().label(),
@@ -539,6 +546,92 @@ fn two_open_receivers_are_told_apart_by_number_or_label() {
             {"stream_s": 342, "receiver": 1, "event": "fix lost"},
         ])
     );
+}
+
+// A live receiver behind a TCP socket. It sends three NAV-STATUS: one from
+// before a restart, and two from after it, the second with a first fix.
+#[test]
+fn a_live_receiver_has_computer_times_and_shows_its_restart() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    // The receiver keeps its link open until the test ends.
+    let (end, ended) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        // (time to first fix, time since the start), in ms.
+        for (ttff_ms, msss_ms) in [(31_000u32, 100_000u32), (0, 500), (1_500, 2_000)] {
+            let mut payload = [0u8; 16];
+            payload[8..12].copy_from_slice(&ttff_ms.to_le_bytes());
+            payload[12..16].copy_from_slice(&msss_ms.to_le_bytes());
+            let frame = ubx::encode(MessageKey::NAV_STATUS, &payload);
+            stream.write_all(&frame).unwrap();
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        let _ = ended.recv();
+    });
+
+    let mut app = App::new("live");
+    let source = SourceSpec::Tcp {
+        address: address.clone(),
+    };
+    let handle = ReceiverHandle::spawn(ReceiverConfig::new(source), || {});
+    wait_for(&handle, "the three frames came", |snapshot| {
+        snapshot.state.health.ubx_frames == 3
+    });
+    app.add(handle);
+    let started = gnss_link::source::now();
+
+    let list = app.ok("list_receivers", json!({}));
+    let rx = &list["receivers"][0];
+    assert_eq!(
+        (&rx["label"], &rx["source"], &rx["link"], &rx["fix"]),
+        (
+            &json!(address),
+            &json!(format!("tcp {address}")),
+            &json!("open"),
+            &Value::Null
+        ),
+        "{rx}"
+    );
+    // NAV-STATUS says "unknown or off" for spoofing; nothing says jamming.
+    assert_eq!(
+        (&rx["jamming"], &rx["spoofing"]),
+        (&json!("no data"), &json!("unknown"))
+    );
+    let age = rx["age_s"].as_f64().unwrap();
+    assert!((0.0..20.0).contains(&age), "{rx}");
+
+    let status = app.ok("receiver_status", json!({"receiver": address}));
+    let time = &status["time"];
+    assert_eq!((&time["up_s"], &time["ttff_s"]), (&json!(2), &json!(1.5)));
+    assert_eq!(
+        (&status["fix"], &status["signals"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(status["link"].get("replay"), None);
+
+    // The times are the time of the computer, in UTC.
+    let events = app.ok("events", json!({}));
+    let all = events["events"].as_array().unwrap();
+    let names: Vec<&Value> = all.iter().map(|event| &event["event"]).collect();
+    assert_eq!(names, ["receiver restarted", "first fix after the restart"]);
+    assert_eq!(all[1]["ttff_s"], 1.5);
+    assert_eq!(all[0].get("ttff_s"), None);
+    // ISO 8601 times of one length sort as text.
+    let minute = |offset: i64| gnss_link::session::utc_iso(StreamTime(started.0 + offset * 60_000));
+    for event in all {
+        let utc = event["utc"].as_str().unwrap();
+        assert!(
+            minute(-1).as_str() < utc && utc < minute(1).as_str(),
+            "{utc}"
+        );
+        assert_eq!(event.get("stream_s"), None);
+    }
+    let read = app.ok("read_message", json!({"name": "NAV-STATUS", "count": 5}));
+    let messages = read["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert!(messages[0]["utc"].is_string());
+    drop(end);
 }
 
 #[test]

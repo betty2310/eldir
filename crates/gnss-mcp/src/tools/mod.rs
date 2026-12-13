@@ -113,7 +113,7 @@ pub fn definitions() -> &'static [Value] {
             tool(
                 "events",
                 "Events",
-                "Lists what occurred on the open receivers in time order, oldest first: fix gained and lost, each start and end of a jamming or spoofing alert, each cold, warm, or hot start that the app sent with its time to first fix, and the events of the recording that runs now. Use it to answer what changed and when. It starts when the app opened the receiver; `recordings` has the events of older sessions.",
+                "Lists what occurred on the open receivers in time order, oldest first: fix gained and lost, each start and end of a jamming or spoofing alert, each cold, warm, or hot start that the app sent and how it ended, each restart that the receiver showed in NAV-STATUS with the first fix after it, and the events of the recording that runs now. Use it to answer what changed and when. It starts when the app opened the receiver; `recordings` has the events of older sessions.",
                 json!({
                     "receiver": {"type": ["integer", "string"], "description": "The `receiver` number from `list_receivers`, or the label of the receiver. Omit it for the events of all open receivers."},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "The most events to return; the newest are kept. Default 50."},

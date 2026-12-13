@@ -6,10 +6,15 @@
 //! shows the runs of all receivers side by side.
 //!
 //! A live receiver's thread follows its restarts (`gnss_link::timeline`),
-//! whether a recording runs or not.
+//! whether a recording runs or not. A replay takes them from the markers of
+//! its file (`app/sync.rs`): the restarts that the session timeline names,
+//! and in a file without one, each restart that NAV-STATUS shows, with no
+//! start type.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use gnss_core::state::events::{Event, EventKind, StartType};
 use gnss_core::time::StreamTime;
 use gnss_link::tasks::reset::ResetKind;
 use gnss_link::timeline::{Outcome, Run};
@@ -18,6 +23,7 @@ use gpui_kit::*;
 
 use super::redraw_on_snapshot;
 use crate::app::receiver::Receiver;
+use crate::app::sync::{self, ReplaySync};
 use crate::widgets::layout::{chip, heading, panel_body, placeholder};
 
 /// Stream times from this on are Unix milliseconds.
@@ -25,16 +31,62 @@ const UNIX_TIME_MIN_MS: i64 = 1_000_000_000_000;
 
 pub struct RunsPanel {
     receiver: Entity<Receiver>,
-    _redraw: Subscription,
+    _redraw: [Subscription; 2],
 }
 
 impl RunsPanel {
     pub fn new(receiver: Entity<Receiver>, cx: &mut Context<Self>) -> Self {
+        // A file is scanned once for its markers, off the UI thread.
+        sync::join(&receiver, cx);
         Self {
-            _redraw: redraw_on_snapshot(&receiver, cx),
+            _redraw: [
+                redraw_on_snapshot(&receiver, cx),
+                cx.observe_global::<ReplaySync>(|_, cx| cx.notify()),
+            ],
             receiver,
         }
     }
+}
+
+/// The runs of a replayed file, from the markers of its scan. A run whose
+/// first fix the file does not hold has no fix.
+fn runs_of_file(markers: &[Event]) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    for marker in markers {
+        let waiting = runs
+            .last_mut()
+            .filter(|run| run.outcome == Outcome::Acquiring);
+        match marker.kind {
+            EventKind::Restart(start) => {
+                if let Some(run) = waiting {
+                    run.outcome = Outcome::NoFix;
+                }
+                runs.push(Run {
+                    kind: start.map(|start| match start {
+                        StartType::Cold => ResetKind::Cold,
+                        StartType::Warm => ResetKind::Warm,
+                        StartType::Hot => ResetKind::Hot,
+                    }),
+                    at: marker.time,
+                    outcome: Outcome::Acquiring,
+                    recorded: true,
+                });
+            }
+            EventKind::FirstFix(ttff_ms) => {
+                if let Some(run) = waiting {
+                    run.outcome = Outcome::FirstFix(Duration::from_millis(ttff_ms.into()));
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(run) = runs
+        .last_mut()
+        .filter(|run| run.outcome == Outcome::Acquiring)
+    {
+        run.outcome = Outcome::NoFix;
+    }
+    runs
 }
 
 /// The times to first fix of one start type.
@@ -166,9 +218,7 @@ fn run_rows(runs: &[Run], now: StreamTime, cx: &App) -> Div {
                 let since = now.seconds_since(run.at).max(0.0);
                 div().child(chip(format!("Acquiring, {since:.0} s"), theme.warning))
             }
-            Outcome::NoFix => div()
-                .text_color(theme.muted_foreground)
-                .child("No fix before the next restart"),
+            Outcome::NoFix => div().text_color(theme.muted_foreground).child("No fix"),
             Outcome::Failed(why) => div().child(chip(why.clone(), theme.danger)),
         };
         let mut row = h_flex()
@@ -205,15 +255,27 @@ fn run_rows(runs: &[Run], now: StreamTime, cx: &App) -> Div {
 
 impl Render for RunsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let snapshot = self.receiver.read(cx).snapshot().clone();
-        let runs = &snapshot.link.runs;
+        let receiver = self.receiver.read(cx);
+        let live = receiver.source().is_live();
+        let runs = if live {
+            receiver.snapshot().link.runs.clone()
+        } else {
+            let group = sync::group(&self.receiver, cx);
+            let own = group.lanes.iter().find(|lane| lane.own);
+            Arc::new(own.map_or_else(Vec::new, |lane| runs_of_file(&lane.file.markers)))
+        };
         if runs.is_empty() {
             return panel_body().child(placeholder(
-                "No restarts yet. Send a cold, warm, or hot start from the menu of the \
-                 receiver or from the toolbar. Each one adds a row with its time to first fix.",
+                if live {
+                    "No restarts yet. Send a cold, warm, or hot start from the menu of the \
+                     receiver or from the toolbar. Each one adds a row with its time to first fix."
+                } else {
+                    "No restarts in this file."
+                },
                 cx,
             ));
         }
+        let runs = &runs;
         let spreads = spreads(runs);
         let mut body = panel_body();
         if !spreads.is_empty() {
@@ -230,7 +292,8 @@ impl Render for RunsPanel {
 mod tests {
     // Not `use super::*`: it brings in GPUI's `test` macro, which then
     // shadows `#[test]`.
-    use super::{Spread, clock, spreads};
+    use super::{Spread, clock, runs_of_file, spreads};
+    use gnss_core::state::events::{Event, EventKind, StartType};
     use gnss_core::time::StreamTime;
     use gnss_link::tasks::reset::ResetKind;
     use gnss_link::timeline::{Outcome, Run};
@@ -289,6 +352,37 @@ mod tests {
                     min: ms(25_000),
                     max: ms(25_000),
                 },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_has_one_run_for_each_restart_and_runs_without_a_fix_say_so() {
+        let event = |ms, kind| Event {
+            time: StreamTime(ms),
+            kind,
+        };
+        let markers = [
+            event(1_000, EventKind::FixGained),
+            event(5_000, EventKind::Restart(Some(StartType::Warm))),
+            event(9_000, EventKind::Restart(Some(StartType::Cold))),
+            event(27_000, EventKind::FirstFix(17_312)),
+            event(40_000, EventKind::Restart(None)),
+        ];
+        let runs: Vec<_> = runs_of_file(&markers)
+            .into_iter()
+            .map(|run| (run.at.millis(), run.kind, run.outcome))
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                (5_000, Some(ResetKind::Warm), Outcome::NoFix),
+                (
+                    9_000,
+                    Some(ResetKind::Cold),
+                    Outcome::FirstFix(Duration::from_millis(17_312))
+                ),
+                (40_000, None, Outcome::NoFix),
             ]
         );
     }

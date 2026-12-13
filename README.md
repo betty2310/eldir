@@ -52,7 +52,10 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
 - **A timeline of each session.** Each recording folder holds
   `timeline.jsonl` next to the `.ubx` files: one line for each recording
   start and stop, restart, and first fix, with the byte offset in each
-  `.ubx` file, so scripts can cut a recording into runs.
+  `.ubx` file, so scripts can cut a recording into runs. A replay marks
+  each restart (C, W, H) and its time to first fix on the timeline. In an
+  older recording without the file, it finds the restarts from NAV-STATUS
+  and marks them R.
 - **Live views that also play files.** Message monitor, PVT panel, sky plot,
   C/N0 per signal, raw measurements (RXM-RAWX), signal security (SEC-SIG,
   SEC-SIGLOG, MON-RF), spectrum (MON-SPAN), time charts, and a replay

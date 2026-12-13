@@ -9,6 +9,4 @@ repository.workspace = true
 [dependencies]
 gnss-core.workspace = true
 serialport.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
