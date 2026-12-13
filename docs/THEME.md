@@ -46,7 +46,6 @@ The window is laid out as in Zed:
 - **Title bar** (`app/workspace.rs`): one flat `theme.title_bar` color, as
   in Zed. At the left are the menus on Windows and Linux and the receiver
   picker. At the right are the mascot (`app/mascot.rs`) and the app name.
-  The bar is 42 px high, taller than gpui-component's, so the mascot reads.
   The receiver on screen is the one of the selected tab of the focused
   pane, or the one that was selected in the sidebar after that. The picker names it
   with its orb and `overview::badges`, lists the receivers the same way, and

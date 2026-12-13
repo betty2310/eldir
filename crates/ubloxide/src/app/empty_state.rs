@@ -16,13 +16,14 @@ const PIXEL: f32 = 4.;
 const SPRITE_PIXEL: f32 = 5.;
 /// The size of one pixel of the mascot. Its art has more pixels than the
 /// satellites, so they are smaller, and the mascot is near their size.
-const MASCOT_PIXEL: f32 = 2.;
+const MASCOT_PIXEL: f32 = 1.;
 /// The time of one step of the mascot. Each step moves it by one pixel of
 /// the scene, so each draw of the scene shows a change. A draw costs some
 /// CPU, so the steps are slow.
 pub const MASCOT_STEP: std::time::Duration = std::time::Duration::from_millis(250);
-/// The mascot moves up and down by one pixel each `BOB` steps.
-const BOB: [f32; 4] = [0., 1., 2., 1.];
+/// How high the mascot is above its lowest place, in pixels of the scene,
+/// each second.
+const BOB: [f32; 2] = [0., 1.];
 
 /// `P` and `p` solar panel cells, `B` body, `b` body shade, `-` strut,
 /// `A` antenna.
