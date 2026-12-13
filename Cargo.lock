@@ -2092,11 +2092,11 @@ dependencies = [
 
 [[package]]
 name = "gnss-core"
-version = "0.1.10"
+version = "0.1.11"
 
 [[package]]
 name = "gnss-link"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "gnss-core",
  "serialport",
@@ -7146,7 +7146,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ubloxide"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "async-channel",
  "aws-lc-rs",
@@ -8589,7 +8589,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "serde_json",
 ]
