@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use gnss_link::session::{self, Session};
 use gnss_link::source;
 use gnss_link::tasks::reset::ResetKind;
-use gnss_link::{ReceiverConfig, RecordingStatus, SourceSpec};
+use gnss_link::{ReceiverConfig, RecordingStatus, Roster, RosterEntry, SourceSpec};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{AppMenuBar, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
@@ -56,6 +56,9 @@ struct ToolbarDrag;
 
 pub struct Workspace {
     open: Vec<OpenReceiver>,
+    /// The same receivers for a reader on another thread, such as the one
+    /// that answers an agent. `sync_roster` keeps it the same as `open`.
+    roster: Roster,
     /// The receiver on screen: the one of the selected tab of the focused
     /// pane, or the one that the user selected in the sidebar after that.
     /// The sidebar lists its views, and the title bar and the status bar
@@ -129,6 +132,7 @@ impl Workspace {
         toasts::init(cx);
         let mut this = Self {
             open: Vec::new(),
+            roster: Roster::default(),
             active: 0,
             panes: Panes::default(),
             drop_hint: None,
@@ -231,9 +235,24 @@ impl Workspace {
         self.open
             .push(OpenReceiver::new(receiver.clone(), self.next_color, cx));
         self.next_color += 1;
+        self.sync_roster(cx);
         if !self.restore_layout(&receiver, cx) {
             self.open_tab(receiver, self.first_panel.clone(), cx);
         }
+    }
+
+    /// Puts the open receivers into the roster. Call it after each change
+    /// of `open`.
+    fn sync_roster(&self, cx: &App) {
+        let entries = self.open.iter().map(|open| {
+            let receiver = open.receiver().read(cx);
+            RosterEntry {
+                label: receiver.label().to_string(),
+                source: receiver.source().clone(),
+                reader: receiver.reader(),
+            }
+        });
+        self.roster.set(entries.collect());
     }
 
     /// Each open receiver with the name of its source.
@@ -931,6 +950,7 @@ impl Workspace {
             return;
         }
         let receiver = self.open.remove(ix).receiver().clone();
+        self.sync_roster(cx);
         // Without a tab, nothing sets the receiver on screen again, so it
         // must stay the same receiver when one before it closes.
         if ix < self.active {

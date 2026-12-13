@@ -15,7 +15,8 @@ use gnss_core::ubx::{self, MessageKey};
 use gnss_link::task::{LinkIo, LinkTask, TaskState};
 use gnss_link::tasks::identify::Identify;
 use gnss_link::{
-    Command, LinkState, ReceiverConfig, ReceiverHandle, ReplayCommand, Snapshot, SourceSpec,
+    Command, LinkState, ReceiverConfig, ReceiverHandle, ReplayCommand, Roster, RosterEntry,
+    Snapshot, SourceSpec,
 };
 
 // rx2 of run1: 328525 bytes, 2438 UBX frames, 346 NAV-PVT at 1 Hz. The
@@ -138,6 +139,48 @@ fn records_the_exact_bytes_and_shows_the_same_state_with_few_snapshots() {
     );
     assert!(entries.windows(2).all(|pair| pair[0].time < pair[1].time));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn another_thread_reads_the_open_receivers_and_their_newest_snapshots() {
+    let config = replay(1000.0, false);
+    let source = config.source.clone();
+    let handle = ReceiverHandle::spawn(config, || {});
+    let roster = Roster::default();
+    assert!(roster.entries().is_empty());
+    roster.set(vec![RosterEntry {
+        label: source.label(),
+        source,
+        reader: handle.reader(),
+    }]);
+
+    // The reader thread has the roster only. It waits for the end of the
+    // replay as the test thread does through the handle.
+    let shared = roster.clone();
+    let reader = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let entries = shared.entries();
+            let snapshot = entries[0].reader.snapshot();
+            if snapshot.link.state == LinkState::Ended {
+                return (entries[0].label.clone(), nav_pvt_count(&snapshot));
+            }
+            assert!(Instant::now() < deadline, "the reader saw no end");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    assert_eq!(
+        reader.join().unwrap(),
+        ("rx2_usbmodem21301.ubx".to_owned(), RX2_NAV_PVT)
+    );
+
+    // A reader that is older than the close of its receiver still gives
+    // the last snapshot, and the roster no longer lists the receiver.
+    let entries = roster.entries();
+    roster.set(Vec::new());
+    handle.close();
+    assert!(roster.entries().is_empty());
+    assert_eq!(nav_pvt_count(&entries[0].reader.snapshot()), RX2_NAV_PVT);
 }
 
 #[test]
