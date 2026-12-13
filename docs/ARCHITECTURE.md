@@ -36,7 +36,9 @@ source            serial port, TCP socket, or file replay    gnss-link/src/sourc
   start the app sent, the first fix after it, and each link drop that a
   reset did not cause. Each line has the length of its receiver's `.ubx`
   file at that moment, so scripts can cut the file into runs
-  (`gnss-link/src/timeline.rs`).
+  (`gnss-link/src/timeline.rs`). The replay scan takes the restarts and
+  first fixes of a file from there, and finds other restarts from
+  NAV-STATUS (`gnss-core/src/state/events.rs`).
 - **Live and file are the same.** A file source gives the thread the raw
   bytes of one epoch when that epoch is due. All steps after the source do
   not know which source it is.
