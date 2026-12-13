@@ -79,14 +79,15 @@ An AppImage is not built. It needs FUSE, which new Ubuntu releases do not
 install, and the app must still use the Vulkan driver of the system. Add one,
 or a `.deb`, when users ask for it.
 
-The icons in `packaging/icons/` come from two 1024×1024 squircle tiles:
+The default icons in `packaging/icons/` come from two 1024×1024 squircle tiles:
 `docs/design/app-icon.png` (dark, the package default) and
 `docs/design/app-icon-light.png` (the light icon of Settings). The macOS and
 Linux icons place the tile on Apple's 824 px icon grid with a soft drop shadow
 so the icon matches the size of other icons in the Dock; the Windows `.ico`
-files fill 96% of the canvas at 16–256 px. After a change to the app icon,
-run `packaging/icons/make-icons.sh` on a Mac with ImageMagick and commit the
-results.
+files fill 96% of the canvas at 16–256 px. The classic pixel-art icon sources
+remain in `docs/design/pixel/` for optional selection in Settings. After a
+change to the app icon, run `packaging/icons/make-icons.sh` on a Mac with
+ImageMagick and commit the results.
 
 ## Security warnings and code signing
 

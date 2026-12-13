@@ -1,6 +1,6 @@
 # ubloxide
 
-![ubloxide: an oil-painted GNSS antenna on a sunlit meadow beneath orbiting satellites beside the ubloxide wordmark](docs/design/banner.png)
+![ubloxide: an oil-painted GNSS antenna on a sunlit meadow beneath orbiting satellites](docs/design/banner.png)
 
 A GNSS viewer and UBX recorder for u-blox ZED-F9P and ZED-F9K receivers. It
 shows live signal, PVT, and jamming and spoofing state, with one tab per
@@ -24,8 +24,9 @@ The app is here to see who tries to block (jam) or fake (spoof) your signal.
 The brand artwork lives in [`docs/design`](docs/design): an impasto oil-painted
 GNSS field scene — a survey antenna dome on a tripod, a field receiver on a
 sunlit meadow, and satellites arcing overhead — as the README banner
-(`banner.png`) and the 1024 px dark and light app icons (`app-icon.png` and
-`app-icon-light.png`).
+(`banner.png`) and the default 1024 px dark and light app icons (`app-icon.png`
+and `app-icon-light.png`). The classic pixel-art icon set is kept in
+[`docs/design/pixel`](docs/design/pixel) as an optional style.
 
 ## Why we build it
 
