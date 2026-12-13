@@ -2,12 +2,13 @@
 
 Settings > Theme and font… (Cmd-,) opens Settings. Choose System, Light or
 Dark for the mode, and the theme that each mode shows. The light themes are
-One Light, GitHub Light, Tokyo Night Day, Catppuccin Latte, Gruvbox Light and
-Solarized Light. The dark themes are One Dark, GitHub Dark, Tokyo Night,
-Tokyo Night Storm, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark and
-Solarized Dark. One Light and One Dark, Zed's colors, are the defaults. When
-you pick a theme of the mode that the window does not show, the mode changes
-to it.
+Orchard Breeze, One Light, GitHub Light, Tokyo Night Day, Catppuccin Latte,
+Gruvbox Light and Solarized Light. The dark themes are Misty Forest, One Dark,
+GitHub Dark, Tokyo Night, Tokyo Night Storm, Catppuccin Mocha, Dracula, Nord,
+Gruvbox Dark and Solarized Dark. Orchard Breeze and Misty Forest, from Rex's
+botanical palettes, are the defaults. A saved theme name that the app does
+not know also gives them. When you pick a theme of the mode that the window
+does not show, the mode changes to it.
 
 Each theme is one entry in `theme/themes.json`: gpui-component's colors under
 `colors` and the app colors under `eldir`. The colors come from the
@@ -102,7 +103,11 @@ The window is laid out as in Zed:
   and the receivers off screen that have a problem.
 - **Empty state** (`app/empty_state.rs`): the start page and empty panes show
   the daylight meadow in light mode and the moonlit meadow in dark mode.
-  A translucent background keeps the text readable as the window changes size.
+  An empty pane has a centered note on a translucent background. The start
+  page has the help text on a strip of torn paper and, below it, split
+  buttons with a note after a line. They are left-aligned and start right of
+  the tripod in the paintings. Their paper and ink colors go with the
+  paintings, not the theme.
 
 Compare, Split, and drag and drop keep the views you place. The app saves
 the panes and their kept tabs in `settings.json` (`app/layout.rs`). It skips

@@ -1225,26 +1225,31 @@ impl Render for Workspace {
             None => {
                 let actions = h_flex()
                     .flex_wrap()
-                    .justify_center()
-                    .gap_2()
+                    .gap_3()
                     .child(
-                        Button::new("connect")
-                            .primary()
-                            .label("Connect receiver")
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.open_connect(window, cx)),
-                            ),
+                        empty_state::split_button(
+                            "connect",
+                            theme::icon(icons::FIX),
+                            "Connect receiver",
+                            "Serial · TCP",
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.open_connect(window, cx))),
                     )
                     .child(
-                        Button::new("open-empty")
-                            .outline()
-                            .label("Open recording")
-                            .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
+                        empty_state::split_button(
+                            "open-empty",
+                            gpui_kit::component::Icon::new(IconName::FolderOpen),
+                            "Open recording",
+                            ".ubx",
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
                     );
-                div().flex_1().min_h_0().child(empty_state::render(
-                    "View GNSS data",
+                div().flex_1().min_h_0().child(empty_state::start_page(
                     "Use a live receiver or replay a .ubx file.",
                     actions,
+                    window,
                     cx,
                 ))
             }
