@@ -68,8 +68,8 @@ impl Default for Settings {
     }
 }
 
-pub const DEFAULT_LIGHT_THEME: &str = "One Light";
-pub const DEFAULT_DARK_THEME: &str = "One Dark";
+pub const DEFAULT_LIGHT_THEME: &str = "Orchard Breeze";
+pub const DEFAULT_DARK_THEME: &str = "Misty Forest";
 
 impl Global for Settings {}
 
