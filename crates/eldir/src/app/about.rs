@@ -123,8 +123,8 @@ fn content(mascot: Arc<Image>, cx: &App) -> Div {
                     h_flex()
                         .text_2xl()
                         .font_weight(FontWeight::BOLD)
-                        .child(div().text_color(theme.foreground).child("ubl"))
-                        .child(div().text_color(brand).child("oxide")),
+                        .child(div().text_color(theme.foreground).child("El"))
+                        .child(div().text_color(brand).child("dir")),
                 )
                 .child(
                     div()
