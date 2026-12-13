@@ -21,6 +21,7 @@ use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, TitleBar, h_
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::agent_actions::AgentActions;
 use super::connect;
 use super::layout::{self, SavedLayout};
 use super::message_setup::{AllMessagesOn, IdentifyReceiver, ReceiverSetup, RestoreMessages};
@@ -95,6 +96,9 @@ pub struct Workspace {
     /// recording strip of the title bar.
     recording_since: Option<Instant>,
     bench: Option<Bench>,
+    /// Runs the actions of agents (`agent_actions.rs`). None only while
+    /// the workspace starts.
+    pub(super) agent_actions: Option<AgentActions>,
     /// Checks for a newer release and shows it in the title bar.
     updater: Entity<Updater>,
     /// The File, Settings, and Version menus in the title bar. None on
@@ -159,6 +163,7 @@ impl Workspace {
             toasts: Toasts::default(),
             recording_since: None,
             bench: None,
+            agent_actions: None,
             _updater: cx.observe(&updater, |_, _, cx| cx.notify()),
             _update_checks: cx.subscribe(&updater, |this, _, result: &CheckResult, cx| {
                 this.toasts.push(result.toast());
@@ -217,12 +222,13 @@ impl Workspace {
         .detach();
         window.focus(&this.focus_handle, cx);
         let measurement = options.bench.is_some();
-        agent::init(
+        let agent_requests = agent::init(
             this.roster.clone(),
             this.record_root.clone(),
             measurement,
             cx,
         );
+        this.agent_actions = Some(AgentActions::new(agent_requests, window, cx));
         this.bench = options
             .bench
             .map(|options| Bench::start(options, process_start, cx));
@@ -245,7 +251,7 @@ impl Workspace {
 
     /// Opens the receiver in a new sidebar row, with its first panel in a
     /// tab. The tab takes the focus, so the sidebar lists its views.
-    fn add(&mut self, config: ReceiverConfig, cx: &mut Context<Self>) {
+    pub(super) fn add(&mut self, config: ReceiverConfig, cx: &mut Context<Self>) {
         let receiver = cx.new(|cx| Receiver::new(config, cx));
         if receiver.read(cx).source().is_live() {
             connect::identify(receiver.read(cx));
@@ -381,6 +387,16 @@ impl Workspace {
         let layout = SavedLayout::capture(&self.panes, &self.source_keys(cx));
         // Without the file the layout holds until the app quits.
         let _ = settings::save_layout(layout.to_json());
+    }
+
+    /// The message setup of the receiver at `ix`.
+    pub(super) fn setup(&self, ix: usize) -> Option<&Entity<ReceiverSetup>> {
+        self.open.get(ix).map(OpenReceiver::setup)
+    }
+
+    /// Shows `note` in the next frame.
+    pub(super) fn toast(&mut self, note: gpui_kit::component::notification::Notification) {
+        self.toasts.push(note);
     }
 
     pub fn receivers(&self) -> Vec<Entity<Receiver>> {
@@ -744,7 +760,7 @@ impl Workspace {
     /// folder gets one file for each receiver. Each receiver first turns on
     /// all messages and reads its configuration, so that the recorder can
     /// put the configuration at the start of the file.
-    fn toggle_recording(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_recording(&mut self, cx: &mut Context<Self>) {
         let receivers = self.receivers();
         if recording::is_recording(&receivers, cx) {
             let files: Vec<PathBuf> = receivers

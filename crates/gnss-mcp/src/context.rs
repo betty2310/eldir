@@ -7,6 +7,8 @@ use gnss_core::time::StreamTime;
 use gnss_link::{LinkState, Roster, RosterEntry, Snapshot, SourceSpec, session};
 use serde_json::{Value, json};
 
+use crate::actions::Host;
+
 /// What the tools read. A copy shares the list of open receivers.
 #[derive(Clone, Debug)]
 pub struct Context {
@@ -14,6 +16,9 @@ pub struct Context {
     pub roster: Roster,
     /// The folder that holds the recording sessions.
     pub record_root: PathBuf,
+    /// The app, for the tools that change something. None when the tools
+    /// can only read, as in a test of the read tools.
+    pub actions: Option<Arc<dyn Host>>,
 }
 
 /// A stream time before this is not a date: a recording with no time index

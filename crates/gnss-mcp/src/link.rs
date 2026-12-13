@@ -30,8 +30,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::Context;
 use crate::tools::{self, Error};
+use crate::{Context, actions};
 
 /// The longest line the server reads. A call is a tool name and a few
 /// small arguments.
@@ -219,8 +219,14 @@ pub fn call(
 ) -> Result<Result<Value, Error>, CallError> {
     let mut stream =
         TcpStream::connect_timeout(&local(port), WAIT).map_err(CallError::NotRunning)?;
+    // An action can wait for the user to allow it.
+    let answer_wait = if tools::ACTIONS.contains(&tool) {
+        actions::ASK_WAIT + actions::RUN_WAIT + WAIT
+    } else {
+        WAIT
+    };
     let exchange = |stream: &mut TcpStream| -> io::Result<Vec<u8>> {
-        stream.set_read_timeout(Some(WAIT))?;
+        stream.set_read_timeout(Some(answer_wait))?;
         stream.set_write_timeout(Some(WAIT))?;
         stream.set_nodelay(true)?;
         let lines = format!(
