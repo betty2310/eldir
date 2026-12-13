@@ -521,7 +521,7 @@ impl Render for ConnectView {
 
 /// Runs blocking work, such as opening a serial port, on a thread of its
 /// own, and hands back its result.
-fn off_thread<T: Send + 'static>(
+pub(super) fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> async_channel::Receiver<T> {
     let (done, result) = async_channel::bounded(1);

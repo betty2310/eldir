@@ -9,6 +9,11 @@ use crate::panels::PanelId;
 
 pub const USAGE: &str = "\
 Usage: ubloxide [FILE.ubx ...] [options]
+       ubloxide mcp
+
+`ubloxide mcp` opens no window. It is an MCP server on stdin and stdout
+that lets an agent inspect the receivers that are open in the running app.
+Settings has the line that adds it to an agent.
 
 Each source opens in its own tab.
   FILE.ubx              Replay a recording

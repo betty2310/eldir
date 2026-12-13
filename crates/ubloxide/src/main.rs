@@ -6,6 +6,7 @@
 // A release build on Windows opens no console window next to the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
 mod app;
 mod cli;
 mod harness;
@@ -27,6 +28,14 @@ actions!(ubloxide, [Quit]);
 fn main() {
     // The first statement, so that the startup time includes all of the app.
     let process_start = Instant::now();
+    // An agent starts `ubloxide mcp`. It opens no window.
+    if std::env::args().nth(1).as_deref() == Some(agent::COMMAND) {
+        if let Err(error) = agent::serve_stdio() {
+            eprintln!("ubloxide mcp: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let options = match cli::parse(std::env::args().skip(1)) {
         Ok(options) => options,
         Err(message) => {
@@ -115,7 +124,7 @@ fn init_menus(cx: &mut App) {
     }
     let menus = [
         Menu::new("File").items(file),
-        Menu::new("Settings").items([MenuItem::action("Theme and font…", OpenSettings)]),
+        Menu::new("Settings").items([MenuItem::action("Theme, font, and agents…", OpenSettings)]),
         Menu::new("Version").items(version_items),
     ];
     if cfg!(target_os = "macos") {

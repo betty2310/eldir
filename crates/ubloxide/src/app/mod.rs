@@ -2,6 +2,7 @@
 //! the status bar.
 
 mod about;
+mod agent_actions;
 pub mod app_icon;
 mod connect;
 mod empty_state;

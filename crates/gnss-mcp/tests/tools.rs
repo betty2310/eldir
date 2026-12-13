@@ -44,6 +44,7 @@ impl App {
         let context = Context {
             roster: roster.clone(),
             record_root: root.clone(),
+            actions: None,
         };
         Self {
             server: Server::start(context, TOKEN.to_owned()).unwrap(),
@@ -851,8 +852,8 @@ fn the_link_answers_only_a_connection_that_starts_with_the_token() {
     assert_eq!(answers[2]["result"]["receivers"], json!([]));
 
     assert_eq!(
-        app.call("restart_receiver", json!({"kind": "cold"})),
-        Err(Error::UnknownTool("restart_receiver".to_owned()))
+        app.call("show_view", json!({"panel": "sky"})),
+        Err(Error::UnknownTool("show_view".to_owned()))
     );
     assert_eq!(
         app.failed("receiver_status", json!({"rx": 1, "verbose": true})),
@@ -871,6 +872,7 @@ fn the_link_answers_only_a_connection_that_starts_with_the_token() {
     let context = Context {
         roster: Roster::default(),
         record_root: app.root.clone(),
+        actions: None,
     };
     let server = Server::start(context, TOKEN.to_owned()).unwrap();
     let port = server.port();
@@ -887,6 +889,7 @@ fn each_listed_tool_can_be_called_and_says_what_it_is_for() {
     let context = Context {
         roster: Roster::default(),
         record_root: std::env::temp_dir().join("ubloxide-mcp-no-such-folder"),
+        actions: None,
     };
     let names: Vec<&str> = definitions()
         .iter()
@@ -904,13 +907,21 @@ fn each_listed_tool_can_be_called_and_says_what_it_is_for() {
             "history",
             "events",
             "recordings",
+            "list_ports",
+            "connect_receiver",
+            "set_messages",
+            "start_recording",
+            "stop_recording",
+            "restart_receiver",
         ]
     );
     for tool in definitions() {
         let name = tool["name"].as_str().unwrap();
         assert!(tool["description"].as_str().unwrap().len() > 80, "{name}");
         assert_eq!(tool["inputSchema"]["type"], "object", "{name}");
-        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{name}");
+        // An agent asks its user before a tool that is not read-only.
+        let action = tools::ACTIONS.contains(&name);
+        assert_eq!(tool["annotations"]["readOnlyHint"], !action, "{name}");
         // With the required arguments, the tool runs. With no receiver
         // open it has nothing to return, which is not "unknown tool".
         let mut args = json!({});

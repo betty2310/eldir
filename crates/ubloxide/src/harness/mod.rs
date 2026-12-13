@@ -193,6 +193,7 @@ async fn measure(
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    let agent_link_start = cx.update(|cx| crate::agent::start_cost(cx));
 
     json!({
         "app_version": env!("CARGO_PKG_VERSION"),
@@ -204,6 +205,8 @@ async fn measure(
         "display": log.display,
         // From the first statement of `main` to the first frame.
         "startup_ms": first_frame.map(|at| (at - process_start).as_secs_f64() * 1000.0),
+        // The part of the startup that started the agent link.
+        "agent_link_start_ms": agent_link_start.map(|cost| cost.as_secs_f64() * 1000.0),
         "frames": {
             "total": log.frames.len(),
             "after_warm_up": steady.len(),

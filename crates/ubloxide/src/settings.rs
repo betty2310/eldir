@@ -1,7 +1,8 @@
 //! The choices of the user that last from one run to the next: the theme,
 //! the font, the app icon, the layout of the panes, the sidebar choices, and
-//! the update choices. They are in `settings.json` in the config folder of the system,
-//! such as `~/Library/Application Support/ubloxide` on macOS.
+//! the update choices, and the agent choices. They are in `settings.json` in
+//! the config folder of the system, such as
+//! `~/Library/Application Support/ubloxide` on macOS.
 
 use std::path::PathBuf;
 
@@ -244,6 +245,17 @@ pub fn save_sidebar(sidebar: Value) -> std::io::Result<()> {
     write(json!({ "sidebar": sidebar }))
 }
 
+/// The agent choices, as `agent.rs` wrote them.
+pub fn load_agents() -> Option<Value> {
+    read().get("agents").cloned()
+}
+
+/// Saves the agent choices. A failure only loses them for the next run, so
+/// the caller can ignore it.
+pub fn save_agents(agents: Value) -> std::io::Result<()> {
+    write(json!({ "agents": agents }))
+}
+
 /// The file as an object; an empty one when there is no file or it is not
 /// valid.
 fn read() -> Value {
@@ -269,6 +281,12 @@ fn write(values: Value) -> std::io::Result<()> {
 }
 
 fn path() -> Option<PathBuf> {
+    Some(folder()?.join("settings.json"))
+}
+
+/// The config folder of the app. `settings.json` is in it, and the file
+/// that tells `ubloxide mcp` where the running app listens.
+pub fn folder() -> Option<PathBuf> {
     let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let folder = if cfg!(target_os = "macos") {
         var("HOME")?.join("Library/Application Support")
@@ -277,7 +295,7 @@ fn path() -> Option<PathBuf> {
     } else {
         var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
     };
-    Some(folder.join("ubloxide").join("settings.json"))
+    Some(folder.join("ubloxide"))
 }
 
 #[cfg(test)]
