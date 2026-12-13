@@ -218,7 +218,7 @@ fn a_cold_start_during_a_recording_cuts_the_file_where_the_timeline_says() {
     }
     let runs = handle.snapshot().link.runs.clone();
     assert_eq!(runs.len(), 1);
-    assert_eq!(runs[0].kind, ResetKind::Cold);
+    assert_eq!(runs[0].kind, Some(ResetKind::Cold));
     assert!(runs[0].recorded);
     assert_eq!(
         runs[0].outcome,

@@ -186,9 +186,11 @@ fn json(text: &str) -> String {
 /// One restart of a receiver and what followed, as a row of the Runs view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
-    pub kind: ResetKind,
-    /// When the app sent the reset.
-    pub sent: StreamTime,
+    /// None for a restart that the app did not send, or one in a recording
+    /// without a timeline.
+    pub kind: Option<ResetKind>,
+    /// When the app sent the reset, or when the receiver restarted.
+    pub at: StreamTime,
     pub outcome: Outcome,
     /// A recording ran when the app sent the reset.
     pub recorded: bool,
@@ -236,8 +238,8 @@ impl RunTracker {
                 self.last_reset = Some((report.run, Instant::now()));
                 self.awaiting_fix = true;
                 Arc::make_mut(&mut self.runs).push(Run {
-                    kind,
-                    sent: crate::source::now(),
+                    kind: Some(kind),
+                    at: crate::source::now(),
                     outcome: Outcome::Acquiring,
                     recorded: recorder.is_some(),
                 });
@@ -314,7 +316,7 @@ impl RunTracker {
         }
         let run = Arc::make_mut(&mut self.runs).last_mut()?;
         run.outcome = outcome;
-        Some(run.kind)
+        run.kind
     }
 }
 
