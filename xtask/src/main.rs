@@ -184,10 +184,13 @@ fn proof(args: &Args) -> Result<bool, String> {
             },
         )?;
         let startup = number(&report, &["startup_ms"])?;
-        println!("  start {n}: {startup:.0} ms");
-        startups.push(startup);
+        let link = number(&report, &["agent_link_start_ms"])?;
+        println!("  start {n}: {startup:.0} ms, of which the agent link {link:.1} ms");
+        startups.push((startup, link));
     }
-    startups.sort_by(f64::total_cmp);
+    startups.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // The start of the agent link in each start, in the order of `startups`.
+    let (startups, link_starts): (Vec<f64>, Vec<f64>) = startups.into_iter().unzip();
 
     step(&format!(
         "Measure frames for {} s with 4 receivers at speed {}",
@@ -290,6 +293,7 @@ fn proof(args: &Args) -> Result<bool, String> {
         "all_pass": all_pass,
         "checks": checks.iter().map(Check::json).collect::<Vec<_>>(),
         "startup_ms": startups,
+        "agent_link_start_ms": link_starts,
         "agent_tools": agent_tools,
         "load": load,
         "compare": compare,
@@ -306,9 +310,12 @@ fn proof(args: &Args) -> Result<bool, String> {
         &screenshots,
         args,
     );
+    let link_starts: Vec<String> = link_starts.iter().map(|ms| format!("{ms:.1}")).collect();
     markdown.push_str(&format!(
-        "\nAgent command: `{APP} mcp` answered on its pipes with {agent_tools} tools and ended \
-         when its input closed.\n"
+        "\nAgent link: its start took {} ms of these starts, in the same order. It is in the \
+         startup time, and its thread is in the idle CPU.\n\nAgent command: `{APP} mcp` answered \
+         on its pipes with {agent_tools} tools and ended when its input closed.\n",
+        link_starts.join(", ")
     ));
     write(&out.join("report.md"), &markdown)?;
     println!("\n{markdown}\nReport: {}", out.join("report.md").display());

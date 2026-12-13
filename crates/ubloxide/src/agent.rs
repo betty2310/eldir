@@ -9,6 +9,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use gnss_link::Roster;
 use gnss_mcp::agent_file::{self, AgentFile};
@@ -73,6 +74,8 @@ struct AgentLink {
     on: bool,
     running: Option<Running>,
     problem: Option<String>,
+    /// How long the start of the link took when the app started.
+    start_cost: Duration,
 }
 
 impl Global for AgentLink {}
@@ -148,8 +151,11 @@ pub fn init(roster: Roster, record_root: PathBuf, measurement: bool, cx: &mut Ap
         on,
         running: None,
         problem: None,
+        start_cost: Duration::ZERO,
     };
+    let start = Instant::now();
     link.apply();
+    link.start_cost = start.elapsed();
     cx.set_global(link);
     // The file must not name a port that is closed.
     cx.on_app_quit(|cx| {
@@ -157,6 +163,13 @@ pub fn init(roster: Roster, record_root: PathBuf, measurement: bool, cx: &mut Ap
         async {}
     })
     .detach();
+}
+
+/// How long the start of the link took when the app started: the token,
+/// the port, the thread, and the agent file. It is a part of the startup
+/// time, so the measurement reports it.
+pub fn start_cost(cx: &App) -> Option<Duration> {
+    Some(cx.try_global::<AgentLink>()?.start_cost)
 }
 
 /// None before the workspace started the link.
