@@ -30,6 +30,7 @@ use gnss_core::time::StreamTime;
 use crate::recorder::Recorder;
 use crate::source::{self, ByteSource, Chunk, ReplayCommand, ReplayStatus, SourceSpec};
 use crate::task::{LinkIo, LinkTask, TaskReport, TaskRunner};
+use crate::timeline::{Note, Run, RunTracker};
 
 /// The least time between two snapshots: 20 per second. The views cannot
 /// show more, and each snapshot copies the state.
@@ -115,6 +116,9 @@ pub struct LinkStatus {
     pub tasks: Vec<TaskReport>,
     /// Why the newest [`Command::Send`] failed.
     pub send_error: Option<String>,
+    /// Each cold, warm, or hot start that the app sent, oldest first, and
+    /// its time to first fix.
+    pub runs: Arc<Vec<Run>>,
 }
 
 /// A copy of everything the UI shows for one receiver.
@@ -152,6 +156,7 @@ impl ReceiverHandle {
             reader: FrameReader::default(),
             recorder: None,
             tasks: TaskRunner::default(),
+            runs: RunTracker::default(),
             link: LinkStatus::default(),
             seq: 0,
         };
@@ -212,6 +217,7 @@ struct Worker {
     reader: FrameReader,
     recorder: Option<Recorder>,
     tasks: TaskRunner,
+    runs: RunTracker,
     link: LinkStatus,
     seq: u64,
 }
@@ -269,8 +275,13 @@ impl Worker {
                     self.record(bytes, time);
                     let mut io = SourceIo(source.as_mut());
                     self.reader.push(bytes, |frame| {
-                        apply_frame(&mut self.state, &mut self.tasks, &mut io, time, &frame);
+                        let recorder = self.recorder.as_mut();
+                        let (state, tasks, runs) =
+                            (&mut self.state, &mut self.tasks, &mut self.runs);
+                        apply_frame(state, tasks, runs, recorder, &mut io, time, &frame);
                     });
+                    self.runs
+                        .on_tasks(&self.tasks.reports, self.recorder.as_mut());
                     self.state.health.note_chunk(len, self.reader.stats);
                     // A checkpoint restarts the framer empty, so it must
                     // not be taken while the framer holds bytes, such as
@@ -304,7 +315,10 @@ impl Worker {
                 Ok(Chunk::End) => {
                     let mut io = SourceIo(source.as_mut());
                     self.reader.finish(|frame| {
-                        apply_frame(&mut self.state, &mut self.tasks, &mut io, last_time, &frame);
+                        let recorder = self.recorder.as_mut();
+                        let (state, tasks, runs) =
+                            (&mut self.state, &mut self.tasks, &mut self.runs);
+                        apply_frame(state, tasks, runs, recorder, &mut io, last_time, &frame);
                     });
                     self.state.health.note_chunk(0, self.reader.stats);
                     self.link.state = LinkState::Ended;
@@ -313,12 +327,15 @@ impl Worker {
                 }
                 Err(error) if self.config.source.is_live() => {
                     self.link.state = LinkState::Reconnecting(error.to_string());
+                    self.runs
+                        .on_link_lost(&error.to_string(), self.recorder.as_mut());
                     self.publish(None);
                     let Some((reopened, waiting)) = self.reopen(source) else {
                         return;
                     };
                     source = reopened;
                     self.link.state = LinkState::Open;
+                    self.runs.on_link_back(self.recorder.as_mut());
                     for command in waiting {
                         self.handle(command, source.as_mut());
                     }
@@ -331,7 +348,11 @@ impl Worker {
                 }
             }
 
-            dirty |= self.tasks.on_tick(&mut SourceIo(source.as_mut()));
+            if self.tasks.on_tick(&mut SourceIo(source.as_mut())) {
+                self.runs
+                    .on_tasks(&self.tasks.reports, self.recorder.as_mut());
+                dirty = true;
+            }
             let interval = self.config.snapshot_interval;
             if dirty && last_publish.is_none_or(|at| at.elapsed() >= interval) {
                 self.publish(source.replay().map(|replay| replay.status()));
@@ -348,7 +369,11 @@ impl Worker {
             Command::Send(bytes) => {
                 self.link.send_error = source.write(&bytes).err().map(|error| error.to_string());
             }
-            Command::Run(task) => self.tasks.push(task, &mut SourceIo(source)),
+            Command::Run(task) => {
+                self.tasks.push(task, &mut SourceIo(source));
+                self.runs
+                    .on_tasks(&self.tasks.reports, self.recorder.as_mut());
+            }
             Command::Replay(command) => {
                 if let Some(replay) = source.replay() {
                     replay.control(command);
@@ -397,7 +422,9 @@ impl Worker {
             return;
         }
         match Recorder::create(path, self.state.health.header.frames()) {
-            Ok(recorder) => {
+            Ok(mut recorder) => {
+                let model = self.state.device.module().map(str::to_owned);
+                recorder.note(&Note::RecordStart { model });
                 self.recorder = Some(recorder);
                 self.link.recording_error = None;
             }
@@ -414,7 +441,7 @@ impl Worker {
         };
         match recorder.write(bytes, time) {
             Ok(()) => {
-                if let Some(problem) = recorder.take_index_error() {
+                if let Some(problem) = recorder.take_problem() {
                     self.link.recording_error = Some(problem);
                 }
             }
@@ -430,6 +457,7 @@ impl Worker {
         self.link.replay = replay;
         self.link.task = self.tasks.reports.last().cloned();
         self.link.tasks = self.tasks.reports.clone();
+        self.link.runs = self.runs.runs.clone();
         self.link.recording = self.recorder.as_ref().map(|recorder| RecordingStatus {
             path: recorder.path().to_owned(),
             bytes: recorder.written(),
@@ -447,6 +475,8 @@ impl Worker {
 fn apply_frame(
     state: &mut ReceiverState,
     tasks: &mut TaskRunner,
+    runs: &mut RunTracker,
+    recorder: Option<&mut Recorder>,
     io: &mut dyn LinkIo,
     time: StreamTime,
     frame: &Frame,
@@ -467,12 +497,11 @@ fn apply_frame(
         state.health.panics += 1;
         return;
     };
-    tasks.on_frame(
-        &FrameCx {
-            time,
-            frame,
-            msg: &msg,
-        },
-        io,
-    );
+    let cx = FrameCx {
+        time,
+        frame,
+        msg: &msg,
+    };
+    tasks.on_frame(&cx, io);
+    runs.on_frame(&cx, recorder);
 }

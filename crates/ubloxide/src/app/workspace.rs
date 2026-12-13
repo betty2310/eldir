@@ -217,8 +217,18 @@ impl Workspace {
         this
     }
 
-    fn new_session(&self) -> Session {
-        Session::new(&self.record_root, source::now())
+    /// A new session folder with its timeline. Without the timeline, the
+    /// recording still runs.
+    fn new_session(&mut self) -> Session {
+        let start = source::now();
+        let session = Session::new(&self.record_root, start);
+        if let Err(error) = session.start_timeline(start) {
+            self.toasts.push(toasts::warning(
+                "No session timeline",
+                format!("The recording runs without its timeline: {error}"),
+            ));
+        }
+        session
     }
 
     /// Opens the receiver in a new sidebar row, with its first panel in a
@@ -731,30 +741,30 @@ impl Workspace {
             ));
             return cx.notify();
         }
-        let session = self.new_session();
-        let live: Vec<(Entity<ReceiverSetup>, PathBuf)> = self
+        let live: Vec<(Entity<ReceiverSetup>, usize, SharedString)> = self
             .open
             .iter()
             .enumerate()
             .filter_map(|(ix, open)| {
                 let receiver = open.receiver().read(cx);
-                receiver.source().is_live().then(|| {
-                    let path = session.file_for(ix + 1, &receiver.label());
-                    (open.setup().clone(), path)
-                })
+                let live = receiver.source().is_live();
+                live.then(|| (open.setup().clone(), ix + 1, receiver.label()))
             })
             .collect();
+        if live.is_empty() {
+            self.toasts
+                .push(toasts::warning("Record", "No live receiver to record."));
+            return cx.notify();
+        }
         // The recording strip in the title bar shows the files once they
         // open.
-        self.toasts.push(if live.is_empty() {
-            toasts::warning("Record", "No live receiver to record.")
-        } else {
-            toasts::info(
-                "Starting the recording…",
-                "Each receiver turns on all messages first.",
-            )
-        });
-        for (setup, path) in live {
+        self.toasts.push(toasts::info(
+            "Starting the recording…",
+            "Each receiver turns on all messages first.",
+        ));
+        let session = self.new_session();
+        for (setup, number, label) in live {
+            let path = session.file_for(number, &label);
             setup.update(cx, |setup, cx| setup.all_messages_on_then_record(path, cx));
         }
         cx.notify();

@@ -31,6 +31,12 @@ source            serial port, TCP socket, or file replay    gnss-link/src/sourc
   before the framer sees it. The file has no buffer in the app. A side file
   `<name>.ubx.idx` holds the computer time of each chunk, so replay can seek
   and keep the recorded pace. The `.ubx` file stays plain.
+- **A session has a timeline.** The session folder holds `timeline.jsonl`:
+  one JSON line for each recording start and stop, each cold, warm, or hot
+  start the app sent, the first fix after it, and each link drop that a
+  reset did not cause. Each line has the length of its receiver's `.ubx`
+  file at that moment, so scripts can cut the file into runs
+  (`gnss-link/src/timeline.rs`).
 - **Live and file are the same.** A file source gives the thread the raw
   bytes of one epoch when that epoch is due. All steps after the source do
   not know which source it is.
@@ -97,7 +103,7 @@ Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
 |---|---|---|
 | 1. Connect | `link/source/serial.rs`, `link/tasks/identify.rs`, `core/msg/mon_ver.rs`, `core/state/device.rs`, new `app/app/connect.rs` | nothing |
 | 2. Message setup | `link/tasks/msgout.rs`, `core/msg/cfg_val.rs`, `core/msg/ack.rs`, new `core/cfg_keys.rs`, `app/app/tab.rs` | nothing |
-| 3. Recorder and health | `link/recorder.rs`, `link/session.rs`, `core/state/health.rs`, `core/msg/mon_txbuf.rs`, `app/panels/health.rs` | nothing. The file header uses slice 1 and 2 when they are in. |
+| 3. Recorder and health | `link/recorder.rs`, `link/session.rs`, `link/timeline.rs`, `core/state/health.rs`, `core/msg/mon_txbuf.rs`, `app/panels/health.rs` | nothing. The file header uses slice 1 and 2 when they are in. |
 | 4. Message monitor and console | `core/state/messages.rs`, `core/state/packets.rs`, `app/panels/messages.rs`, `app/panels/console.rs` | nothing |
 | 5. PVT | `core/msg/nav_pvt.rs`, `core/msg/nav_hpposllh.rs`, `core/state/pvt.rs`, `app/panels/pvt.rs` | nothing |
 | 6. Sky and signals | `core/msg/nav_sat.rs`, `core/msg/nav_sig.rs`, `core/msg/gnss.rs`, `core/state/sky.rs`, `core/state/signals.rs`, `app/panels/sky.rs`, `app/panels/signals.rs`, `app/widgets/polar.rs` | nothing |

@@ -2099,6 +2099,7 @@ name = "gnss-link"
 version = "0.1.11"
 dependencies = [
  "gnss-core",
+ "serde_json",
  "serialport",
 ]
 
