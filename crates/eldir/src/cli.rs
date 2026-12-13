@@ -8,10 +8,10 @@ use crate::harness::BenchOptions;
 use crate::panels::PanelId;
 
 pub const USAGE: &str = "\
-Usage: ubloxide [FILE.ubx ...] [options]
-       ubloxide mcp
+Usage: eldir [FILE.ubx ...] [options]
+       eldir mcp
 
-`ubloxide mcp` opens no window. It is an MCP server on stdin and stdout
+`eldir mcp` opens no window. It is an MCP server on stdin and stdout
 that lets an agent inspect the receivers that are open in the running app.
 Settings has the line that adds it to an agent.
 
@@ -54,7 +54,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value."));
         match arg.as_str() {
-            "--help" | "-h" => return Err("ubloxide: a viewer for u-blox receivers.".to_owned()),
+            "--help" | "-h" => return Err("Eldir: a viewer for u-blox receivers.".to_owned()),
             "--speed" => speed = number(&arg, &value()?)?,
             "--loop" => looping = true,
             "--compare" => options.compare = true,

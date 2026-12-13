@@ -22,19 +22,19 @@ pub const ASK_WAIT: Duration = Duration::from_secs(60);
 pub const RUN_WAIT: Duration = Duration::from_secs(30);
 
 /// What an agent reads when the action tools are off.
-pub const OFF: &str = "Agent actions are off in ubloxide, so nothing changed. Tell the user to set Settings > Agents > Agent actions to \"Ask me\" or \"Allow\" in the ubloxide window, then call again. The tools that only read still work.";
+pub const OFF: &str = "Agent actions are off in Eldir, so nothing changed. Tell the user to set Settings > Agents > Agent actions to \"Ask me\" or \"Allow\" in the Eldir window, then call again. The tools that only read still work.";
 
 /// What an agent reads when the user clicked Deny.
-pub const DENIED: &str = "The user denied this action in the ubloxide window, so nothing changed. Do not call it again unless the user asks for it.";
+pub const DENIED: &str = "The user denied this action in the Eldir window, so nothing changed. Do not call it again unless the user asks for it.";
 
 /// What an agent reads when the user did not answer in [`ASK_WAIT`].
-pub const NO_ANSWER: &str = "ubloxide asked the user to allow this action, and the user did not answer in 60 seconds, so nothing changed. Tell the user to look at the ubloxide window, then call again.";
+pub const NO_ANSWER: &str = "Eldir asked the user to allow this action, and the user did not answer in 60 seconds, so nothing changed. Tell the user to look at the Eldir window, then call again.";
 
 /// What an agent reads when the app shows the question of another action.
-pub const BUSY: &str = "ubloxide still waits for the user to answer the question of an earlier action, so this one did not run. Call again after the user answered.";
+pub const BUSY: &str = "Eldir still waits for the user to answer the question of an earlier action, so this one did not run. Call again after the user answered.";
 
 /// What an agent reads when the app did not answer in time.
-pub const NO_REPLY: &str = "ubloxide did not finish the action in time. Call `list_receivers` to see the state of the receivers before you call again.";
+pub const NO_REPLY: &str = "Eldir did not finish the action in time. Call `list_receivers` to see the state of the receivers before you call again.";
 
 /// One open receiver, as the tool found it in the list of open receivers.
 /// The app checks the label, because the user can close a receiver between

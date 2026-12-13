@@ -2,7 +2,7 @@
 //!
 //! [`serve`] reads one JSON-RPC message from each line and writes one line
 //! for each answer. It offers the tools of [`crate::tools`] and gives each
-//! tool call to a [`Backend`], which `ubloxide mcp` connects to the app.
+//! tool call to a [`Backend`], which `eldir mcp` connects to the app.
 //!
 //! MCP changed how a client starts. The server speaks both forms, and the
 //! first messages of the client select one:
@@ -108,8 +108,8 @@ fn refusal(code: i64, message: impl Into<String>) -> Refusal {
 
 fn server_info() -> Value {
     json!({
-        "name": "ubloxide",
-        "title": "ubloxide",
+        "name": "eldir",
+        "title": "Eldir",
         "version": env!("CARGO_PKG_VERSION"),
     })
 }

@@ -26,7 +26,7 @@ pub struct Context {
 const FIRST_DATE: StreamTime = StreamTime(946_684_800_000);
 
 /// What to tell an agent that asks while no receiver is open.
-pub(crate) const NONE_OPEN: &str = "No receiver is open in ubloxide. Connect a receiver or open a .ubx recording in the app window, then call again.";
+pub(crate) const NONE_OPEN: &str = "No receiver is open in Eldir. Connect a receiver or open a .ubx recording in the app window, then call again.";
 
 /// One open receiver and its newest snapshot.
 pub(crate) struct Target {

@@ -75,7 +75,7 @@ pub(super) fn connect_receiver(cx: &Context, args: &Value) -> Result<Value, Stri
         Some(match context::link_state(&snapshot.link.state) {
             // The app does not try a failed link again.
             ("failed", why) => format!(
-                "{name} is already open as receiver {number}, and its link failed ({}), so nothing changed. Tell the user to close that receiver in the ubloxide window, then call again.",
+                "{name} is already open as receiver {number}, and its link failed ({}), so nothing changed. Tell the user to close that receiver in the Eldir window, then call again.",
                 why.unwrap_or("no reason given")
             ),
             _ => format!("{name} is already open as receiver {number}, so nothing changed."),

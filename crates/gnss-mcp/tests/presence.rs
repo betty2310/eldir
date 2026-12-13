@@ -1,6 +1,6 @@
 //! The app learns which agent is connected and when it leaves, through the
 //! real link. An agent is a client of `stdio::serve` with the backend of
-//! `ubloxide mcp`, or that backend alone.
+//! `eldir mcp`, or that backend alone.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -27,7 +27,7 @@ impl App {
     fn start(path: &Path) -> Self {
         let context = Context {
             roster: Roster::default(),
-            record_root: std::env::temp_dir().join("ubloxide-presence-no-such-folder"),
+            record_root: std::env::temp_dir().join("eldir-presence-no-such-folder"),
             actions: None,
         };
         let (sender, events) = mpsc::channel();
@@ -71,7 +71,7 @@ impl App {
 }
 
 fn agent_file_path(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ubloxide-presence-{test}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("eldir-presence-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir.join("agent.json")
@@ -84,7 +84,7 @@ fn named(name: &str, version: &str) -> AgentInfo {
     }
 }
 
-/// Runs `ubloxide mcp` for an agent that sends these messages and then
+/// Runs `eldir mcp` for an agent that sends these messages and then
 /// closes its side.
 fn run_agent(path: &Path, messages: &[Value]) -> Vec<Value> {
     let input: String = messages

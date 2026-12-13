@@ -51,10 +51,10 @@ impl Session {
 }
 
 /// Where sessions go when the user did not choose a folder:
-/// `ubloxide-recordings` in the home folder.
+/// `eldir-recordings` in the home folder.
 pub fn default_root() -> PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-    PathBuf::from(home.unwrap_or_else(|| ".".into())).join("ubloxide-recordings")
+    PathBuf::from(home.unwrap_or_else(|| ".".into())).join("eldir-recordings")
 }
 
 /// The receiver number in the name of a session file: 2 for
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_second_session_in_the_same_second_gets_its_own_folder() {
-        let root = std::env::temp_dir().join(format!("ubloxide-session-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("eldir-session-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let start = StreamTime(1_796_000_000_123);
         let first = Session::new(&root, start);

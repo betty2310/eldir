@@ -1,4 +1,4 @@
-//! `ubloxide mcp` as an agent starts it: the real program, with pipes on
+//! `eldir mcp` as an agent starts it: the real program, with pipes on
 //! stdin and stdout, and the config folder of each system.
 //!
 //! `gnss-mcp/tests/` checks each tool and each part of the protocol. This
@@ -37,7 +37,7 @@ struct Config {
 impl Config {
     fn new(test: &str) -> Self {
         let root =
-            std::env::temp_dir().join(format!("ubloxide-mcp-cmd-{test}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("eldir-mcp-cmd-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let (variable, folder) = if cfg!(target_os = "macos") {
@@ -48,7 +48,7 @@ impl Config {
             ("XDG_CONFIG_HOME", root.clone())
         };
         Self {
-            agent_file: folder.join("ubloxide").join("agent.json"),
+            agent_file: folder.join("eldir").join("agent.json"),
             variable,
             root,
         }
@@ -61,10 +61,10 @@ impl Drop for Config {
     }
 }
 
-/// Starts `ubloxide mcp`, sends these messages, one on each line, closes
+/// Starts `eldir mcp`, sends these messages, one on each line, closes
 /// stdin, and returns the lines that the command wrote before it ended.
 fn exchange(config: &Config, messages: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_ubloxide"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_eldir"))
         .arg("mcp")
         .env(config.variable, &config.root)
         .stdin(Stdio::piped())
@@ -88,7 +88,7 @@ fn exchange(config: &Config, messages: &[Value]) -> Vec<Value> {
     // A command that opens a window does not end by itself.
     let Ok(text) = receiver.recv_timeout(Duration::from_secs(60)) else {
         let _ = child.kill();
-        panic!("ubloxide mcp did not end after stdin closed");
+        panic!("eldir mcp did not end after stdin closed");
     };
     let status = child.wait().unwrap();
     let mut errors = String::new();
@@ -130,7 +130,7 @@ fn with_no_app_the_command_still_lists_the_tools_and_says_to_start_the_app() {
     );
     assert_eq!(answers.len(), 3, "{answers:?}");
     assert_eq!(answers[0]["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(answers[0]["result"]["serverInfo"]["name"], "ubloxide");
+    assert_eq!(answers[0]["result"]["serverInfo"]["name"], "eldir");
     let tools = answers[1]["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools
         .iter()
@@ -141,7 +141,7 @@ fn with_no_app_the_command_still_lists_the_tools_and_says_to_start_the_app() {
     let (text, is_error) = tool_result(&answers[2]);
     assert!(is_error, "{answers:?}");
     let text = text.as_str().unwrap();
-    assert!(text.contains("ubloxide is not running"), "{text}");
+    assert!(text.contains("Eldir is not running"), "{text}");
 }
 
 // rx2 of run1 after its first 200 epochs, as `gnss-mcp/tests/tools.rs` has

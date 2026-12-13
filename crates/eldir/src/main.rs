@@ -23,15 +23,15 @@ use gpui_kit::component::GlobalState;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
-actions!(ubloxide, [Quit]);
+actions!(eldir, [Quit]);
 
 fn main() {
     // The first statement, so that the startup time includes all of the app.
     let process_start = Instant::now();
-    // An agent starts `ubloxide mcp`. It opens no window.
+    // An agent starts `eldir mcp`. It opens no window.
     if std::env::args().nth(1).as_deref() == Some(agent::COMMAND) {
         if let Err(error) = agent::serve_stdio() {
-            eprintln!("ubloxide mcp: {error}");
+            eprintln!("eldir mcp: {error}");
             std::process::exit(1);
         }
         return;
@@ -58,12 +58,12 @@ fn main() {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     // The app draws its own title bar, as Zed does.
                     titlebar: Some(TitlebarOptions {
-                        title: Some("ubloxide".into()),
+                        title: Some("Eldir".into()),
                         ..TitleBar::title_bar_options()
                     }),
-                    // Linux desktops match the window to ubloxide.desktop
+                    // Linux desktops match the window to eldir.desktop
                     // and its icon by this ID.
-                    app_id: Some("ubloxide".into()),
+                    app_id: Some("eldir".into()),
                     ..TitleBar::window_options()
                 },
                 cx,
@@ -101,7 +101,7 @@ fn init_menus(cx: &mut App) {
         .collect();
     cx.bind_keys(bindings);
 
-    let version = format!("ubloxide {}", env!("CARGO_PKG_VERSION"));
+    let version = format!("Eldir {}", env!("CARGO_PKG_VERSION"));
     let mut version_items = vec![
         // A label: the action of a disabled item never runs.
         MenuItem::action(version, CheckForUpdates).disabled(true),
@@ -112,7 +112,7 @@ fn init_menus(cx: &mut App) {
     if !cfg!(target_os = "macos") {
         version_items.extend([
             MenuItem::separator(),
-            MenuItem::action("About ubloxide", OpenAbout),
+            MenuItem::action("About Eldir", OpenAbout),
         ]);
     }
     let mut file = vec![
@@ -128,10 +128,10 @@ fn init_menus(cx: &mut App) {
         Menu::new("Version").items(version_items),
     ];
     if cfg!(target_os = "macos") {
-        let app_menu = Menu::new("ubloxide").items([
-            MenuItem::action("About ubloxide", OpenAbout),
+        let app_menu = Menu::new("Eldir").items([
+            MenuItem::action("About Eldir", OpenAbout),
             MenuItem::separator(),
-            MenuItem::action("Quit ubloxide", Quit),
+            MenuItem::action("Quit Eldir", Quit),
         ]);
         cx.set_menus([app_menu].into_iter().chain(menus));
     } else {

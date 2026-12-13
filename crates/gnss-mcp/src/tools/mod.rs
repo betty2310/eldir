@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use crate::Context;
 
 /// What an agent reads about the server before it sees the tools.
-pub const INSTRUCTIONS: &str = "ubloxide is a desktop app that shows u-blox ZED-F9P and ZED-F9K GNSS receivers. These tools work on the receivers that are open in the app now: live receivers on serial or TCP, and .ubx recordings in replay. Start with `list_receivers`. With one receiver open, `receiver_status` with no arguments gives its full state. Most tools only read and send nothing to a receiver. Five tools are actions: `connect_receiver`, `set_messages`, `start_recording`, `stop_recording`, and `restart_receiver`. An action shows in the app window, and it runs only when the user turned on Agent actions in the app; the result of a call says so when they are off. In a result, a name ends with its unit, `age_s` is the seconds since the newest data of that receiver, and null means the receiver did not report the value. `utc` is the time of the computer; `receiver_utc` is the time the receiver reports, which an attack can move. A recording with no time index has `stream_s`, the seconds since its start, in place of `utc`.";
+pub const INSTRUCTIONS: &str = "Eldir is a desktop app that shows u-blox ZED-F9P and ZED-F9K GNSS receivers. These tools work on the receivers that are open in the app now: live receivers on serial or TCP, and .ubx recordings in replay. Start with `list_receivers`. With one receiver open, `receiver_status` with no arguments gives its full state. Most tools only read and send nothing to a receiver. Five tools are actions: `connect_receiver`, `set_messages`, `start_recording`, `stop_recording`, and `restart_receiver`. An action shows in the app window, and it runs only when the user turned on Agent actions in the app; the result of a call says so when they are off. In a result, a name ends with its unit, `age_s` is the seconds since the newest data of that receiver, and null means the receiver did not report the value. `utc` is the time of the computer; `receiver_utc` is the time the receiver reports, which an attack can move. A recording with no time index has `stream_s`, the seconds since its start, in place of `utc`.";
 
 /// The tools that change something. The app runs them only when the user
 /// allows it, and a call can wait for the answer of the user.
@@ -44,7 +44,7 @@ pub const ACTIONS: [&str; 5] = [
 ];
 
 /// What the description of each action tool ends with.
-const ACTION: &str = "This tool is an action. It runs only when the user set Agent actions to \"Ask me\" or \"Allow\" in ubloxide (Settings > Agents). With \"Ask me\" the app asks the user to allow each call, and the call waits up to 60 seconds for the answer.";
+const ACTION: &str = "This tool is an action. It runs only when the user set Agent actions to \"Ask me\" or \"Allow\" in Eldir (Settings > Agents). With \"Ask me\" the app asks the user to allow each call, and the call waits up to 60 seconds for the answer.";
 
 /// Why a call gave no result.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,7 +69,7 @@ pub fn definitions() -> &'static [Value] {
             tool(
                 "list_receivers",
                 "List receivers",
-                "Lists the receivers that are open in the ubloxide app, each with its link state, firmware, fix, horizontal accuracy, jamming and spoofing level, and the seconds since its newest data. Call it first: the other tools take its `receiver` numbers. An empty list means that no receiver is open in the app.",
+                "Lists the receivers that are open in the Eldir app, each with its link state, firmware, fix, horizontal accuracy, jamming and spoofing level, and the seconds since its newest data. Call it first: the other tools take its `receiver` numbers. An empty list means that no receiver is open in the app.",
                 json!({}),
                 &[],
             ),
@@ -158,7 +158,7 @@ pub fn definitions() -> &'static [Value] {
             action(
                 "connect_receiver",
                 "Connect receivers",
-                &format!("Opens receivers in the ubloxide app: each one gets a row in the sidebar and a tab, and the app asks it for its firmware version (MON-VER). Use it when the user asks to open or connect receivers. Set one of `all`, `port`, or `tcp`. The result lists the new `receiver` numbers. A serial port opens in one program at a time, so a port that u-center holds fails; `list_receivers` then shows the link state \"failed\" with the reason. It opens no .ubx file. {ACTION}"),
+                &format!("Opens receivers in the Eldir app: each one gets a row in the sidebar and a tab, and the app asks it for its firmware version (MON-VER). Use it when the user asks to open or connect receivers. Set one of `all`, `port`, or `tcp`. The result lists the new `receiver` numbers. A serial port opens in one program at a time, so a port that u-center holds fails; `list_receivers` then shows the link state \"failed\" with the reason. It opens no .ubx file. {ACTION}"),
                 json!({
                     "all": {"type": "boolean", "description": "True opens each u-blox USB port that is not open in the app yet. Use it for \"open all receivers\"."},
                     "port": {"type": "string", "description": "One serial port by its name in `list_ports`, such as \"COM5\" or \"/dev/ttyACM0\"."},

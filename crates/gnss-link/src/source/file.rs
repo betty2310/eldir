@@ -611,7 +611,7 @@ mod tests {
         // payload bytes. The framer holds it past the epoch end, finds the
         // bad checksum in the next epoch, and then reads the frames behind
         // it. A checkpoint there would lose those frames.
-        let dir = std::env::temp_dir().join(format!("ubloxide-cut-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("eldir-cut-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cut.ubx");
         let mut bytes = Vec::new();
@@ -677,7 +677,7 @@ mod tests {
 
     #[test]
     fn a_file_with_no_nav_pvt_plays_at_the_pace_of_its_other_messages() {
-        let dir = std::env::temp_dir().join(format!("ubloxide-no-pvt-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("eldir-no-pvt-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("no-pvt.ubx");
         let mut bytes = Vec::new();

@@ -9,25 +9,25 @@ requests below them.
 `latest.json` holds the version, the link to the release page, and the link
 and SHA-256 of each package. Once a day the app reads it from the newest
 release that is not a pre-release, and the title bar shows a button when the
-version is newer (`crates/ubloxide/src/app/update.rs`). Version > Check for
+version is newer (`crates/eldir/src/app/update.rs`). Version > Check for
 updates… checks at once. The repository must stay public, or the app cannot
 read the file. A change to the package names
-must also change the names in the "Write latest.json" step. Apps from 0.1.5
-on read the file, so keep its keys.
+must also change the names in the "Write latest.json" step. Each version of
+Eldir reads the file, from the first one (0.2.0), so keep its keys.
 
 ## In-app update
 
 From the title bar button, **Install update** downloads the package of the
 system, checks it against the SHA-256 in `latest.json`, and puts it in place
-of the running app (`crates/ubloxide/src/app/update/install.rs`). The button
+of the running app (`crates/eldir/src/app/update/install.rs`). The button
 then changes to **Restart to update**, which quits and opens the new version.
 The restart waits while a recording runs.
 
 | System | What the update changes | It cannot update when |
 |---|---|---|
-| macOS | It mounts the `.dmg`, copies `ubloxide.app` next to the running app, and swaps the two folders. | The app runs from the disk image, or from a folder that macOS moved it to because the user never moved it out of Downloads ("App Translocation"). The error says to drag it to Applications. |
-| Windows | It takes `ubloxide.exe` from the `.zip`, renames the running exe, and puts the new one in its place. | The folder of the exe does not let the user write, such as `C:\Program Files`. |
-| Linux | It takes `bin/ubloxide` from the `.tar.gz` and replaces the running exe. The menu entry and the icon stay as they are. | The folder of the exe does not let the user write, such as `/usr/local/bin`. |
+| macOS | It mounts the `.dmg`, copies `Eldir.app` next to the running app, and swaps the two folders. | The app runs from the disk image, or from a folder that macOS moved it to because the user never moved it out of Downloads ("App Translocation"). The error says to drag it to Applications. |
+| Windows | It takes `eldir.exe` from the `.zip`, renames the running exe, and puts the new one in its place. | The folder of the exe does not let the user write, such as `C:\Program Files`. |
+| Linux | It takes `bin/eldir` from the `.tar.gz` and replaces the running exe. The menu entry and the icon stay as they are. | The folder of the exe does not let the user write, such as `/usr/local/bin`. |
 
 When an update fails, the button shows the reason and offers **Download in
 the browser**. A file that the app downloads gets no quarantine flag on macOS
@@ -39,7 +39,7 @@ minisign and put the public key in the app.
 
 To test the install without a release, serve a `latest.json` and a package
 with a higher version from another place, and start the app with
-`UBLOXIDE_UPDATE_URL` set to the link of that `latest.json`.
+`ELDIR_UPDATE_URL` set to the link of that `latest.json`.
 
 ## Cut a release
 
@@ -71,8 +71,8 @@ run.
 
 | System | Package | Why |
 |---|---|---|
-| macOS | `ubloxide.app` in a `.dmg`, one universal binary for Apple Silicon and Intel | A Mac user drags the app from a disk image onto Applications. One file for both chips means no wrong download. macOS 11 or later. |
-| Windows | `ubloxide.exe` in a `.zip`, with the icon in the exe | The app is one file and keeps no state next to it, so it needs no installer. Unzip and run. |
+| macOS | `Eldir.app` in a `.dmg`, one universal binary for Apple Silicon and Intel | A Mac user drags the app from a disk image onto Applications. One file for both chips means no wrong download. macOS 11 or later. |
+| Windows | `eldir.exe` in a `.zip`, with the icon in the exe | The app is one file and keeps no state next to it, so it needs no installer. Unzip and run. |
 | Linux | `.tar.gz` with `bin/`, `share/applications/`, and `share/icons/` | One `tar -C ~/.local --strip-components=1` installs the app, its menu entry, and its icon. Built on Ubuntu 22.04, so it runs on glibc 2.35 and newer. |
 
 An AppImage is not built. It needs FUSE, which new Ubuntu releases do not
@@ -95,7 +95,7 @@ The packages have no paid signature. They work, but on the first start:
 
 - **macOS** says that Apple cannot verify the app. The user clicks
   **Open Anyway** in System Settings > Privacy & Security, or runs
-  `xattr -dr com.apple.quarantine /Applications/ubloxide.app`. The app has an
+  `xattr -dr com.apple.quarantine /Applications/Eldir.app`. The app has an
   ad-hoc signature only, which Apple Silicon needs to run it.
 - **Windows** SmartScreen can say "Windows protected your PC". The user clicks
   **More info**, then **Run anyway**.

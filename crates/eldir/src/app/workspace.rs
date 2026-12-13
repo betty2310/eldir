@@ -46,7 +46,7 @@ use crate::widgets::format::byte_count;
 
 // The items of the menus, and About in the app menu of macOS (`main.rs`).
 actions!(
-    ubloxide,
+    eldir,
     [OpenRecording, OpenSettings, CheckForUpdates, OpenAbout]
 );
 

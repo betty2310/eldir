@@ -1,4 +1,4 @@
-//! About ubloxide: the mascot, the version, what the app does, and who
+//! About Eldir: the mascot, the version, what the app does, and who
 //! built it. macOS opens it from the app menu, Windows and Linux from the
 //! Version menu.
 

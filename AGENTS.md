@@ -1,4 +1,4 @@
-# ubloxide
+# Eldir
 
 A GNSS viewer and UBX recorder for u-blox ZED-F9P and ZED-F9K receivers, in
 Rust with GPUI. The team uses it to research how to protect GNSS signals and
@@ -6,7 +6,7 @@ data. See README.md for the build needs of each platform.
 
 ## Commands
 
-- Run the app: `cargo run -p ubloxide`
+- Run the app: `cargo run -p eldir`
 - Test: `cargo test --workspace`
 - Before a commit: `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`
 - Measure speed and capture each panel: `cargo xtask proof` (README.md has the command for Linux without a display)
@@ -20,12 +20,12 @@ data. See README.md for the build needs of each platform.
   request of its own.
 - `crates/gnss-link` holds the sources, the recorder, and the receiver
   thread. It has no UI code and no GPUI dependency, as `crates/gnss-core`.
-- In a test module of `crates/ubloxide`, import each name. `use super::*`
+- In a test module of `crates/eldir`, import each name. `use super::*`
   below `use gpui_kit::*` brings in GPUI's `test` macro, which shadows
   `#[test]` and stops the build.
 - A store in `gnss-core/src/state/` is copied 20 times per second. Keep a
   history in a `Ring` and a large value in an `Arc`.
-- GPUI code goes only in `crates/ubloxide`. `crates/gnss-core` has no UI code
+- GPUI code goes only in `crates/eldir`. `crates/gnss-core` has no UI code
   and no GPUI dependency, so its tests run without a window.
 - `gpui-kit` pins GPUI and gpui-component together. Do not add `gpui`,
   `gpui-pre`, or `gpui-component` as separate dependencies. To upgrade, change

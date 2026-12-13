@@ -1,6 +1,6 @@
 {
-  "name": "ubloxide",
-  "author": "ubloxide",
+  "name": "Eldir",
+  "author": "Eldir",
   "themes": [
     {
       "name": "One Dark",
@@ -129,7 +129,7 @@
         "base.cyan": "#6eb4bf",
         "base.cyan.light": "#6eb4bf99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#74ade8",
         "galileo": "#b477cf",
         "glonass": "#bf956a",
@@ -275,7 +275,7 @@
         "base.cyan": "#3882b7",
         "base.cyan.light": "#3882b799"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#5874e1",
         "galileo": "#a449ab",
         "glonass": "#ad6e25",
@@ -421,7 +421,7 @@
         "base.cyan": "#1cb0ab",
         "base.cyan.light": "#1cb0ab99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#4493f8",
         "galileo": "#ab7df8",
         "glonass": "#b69a6d",
@@ -567,7 +567,7 @@
         "base.cyan": "#1b7c83",
         "base.cyan.light": "#1b7c8399"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#0969da",
         "galileo": "#8250df",
         "glonass": "#755f43",
@@ -713,7 +713,7 @@
         "base.cyan": "#7dcfff",
         "base.cyan.light": "#7dcfff99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#7aa2f7",
         "galileo": "#bb9af7",
         "glonass": "#ff9e64",
@@ -859,7 +859,7 @@
         "base.cyan": "#7dcfff",
         "base.cyan.light": "#7dcfff99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#7aa2f7",
         "galileo": "#bb9af7",
         "glonass": "#ff9e64",
@@ -1005,7 +1005,7 @@
         "base.cyan": "#007197",
         "base.cyan.light": "#00719799"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#2074e8",
         "galileo": "#954ff1",
         "glonass": "#b15c00",
@@ -1151,7 +1151,7 @@
         "base.cyan": "#94e2d5",
         "base.cyan.light": "#94e2d599"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#89b4fa",
         "galileo": "#cba6f7",
         "glonass": "#fab387",
@@ -1297,7 +1297,7 @@
         "base.cyan": "#168c92",
         "base.cyan.light": "#168c9299"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#1e66f5",
         "galileo": "#8839ef",
         "glonass": "#dd5101",
@@ -1443,7 +1443,7 @@
         "base.cyan": "#8be9fd",
         "base.cyan.light": "#8be9fd99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#bd93f9",
         "galileo": "#ff79c6",
         "glonass": "#ffb86c",
@@ -1589,7 +1589,7 @@
         "base.cyan": "#8fbcbb",
         "base.cyan.light": "#8fbcbb99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#81a1c1",
         "galileo": "#b48ead",
         "glonass": "#d08770",
@@ -1735,7 +1735,7 @@
         "base.cyan": "#8ec07c",
         "base.cyan.light": "#8ec07c99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#83a598",
         "galileo": "#d3869b",
         "glonass": "#fe8019",
@@ -1881,7 +1881,7 @@
         "base.cyan": "#427b58",
         "base.cyan.light": "#427b5899"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#076678",
         "galileo": "#8f3f71",
         "glonass": "#af3a03",
@@ -2027,7 +2027,7 @@
         "base.cyan": "#2aa198",
         "base.cyan.light": "#2aa19899"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#268bd2",
         "galileo": "#d53e87",
         "glonass": "#d44e17",
@@ -2173,7 +2173,7 @@
         "base.cyan": "#26938b",
         "base.cyan.light": "#26938b99"
       },
-      "ubloxide": {
+      "eldir": {
         "gps": "#268bd2",
         "galileo": "#d33682",
         "glonass": "#cb4b16",

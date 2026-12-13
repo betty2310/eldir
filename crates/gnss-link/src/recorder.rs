@@ -201,7 +201,7 @@ mod tests {
     use gnss_core::time_index::TimeIndex;
 
     fn temp_dir(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ubloxide-{test}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("eldir-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

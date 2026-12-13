@@ -1,4 +1,4 @@
-//! `ubloxide mcp` as an agent sees it: MCP on a pair of byte streams, in
+//! `eldir mcp` as an agent sees it: MCP on a pair of byte streams, in
 //! both forms of the protocol, down to the app through the agent file and
 //! the link.
 //!
@@ -119,7 +119,7 @@ fn a_modern_client_needs_no_handshake() {
         // Each result of this revision names its type and the server.
         assert_eq!(result["resultType"], "complete", "{answer}");
         let info = &result["_meta"][SERVER_INFO];
-        assert_eq!(info["name"], "ubloxide", "{answer}");
+        assert_eq!(info["name"], "eldir", "{answer}");
         assert_eq!(info["version"], env!("CARGO_PKG_VERSION"), "{answer}");
     }
 
@@ -219,7 +219,7 @@ fn a_legacy_client_starts_with_the_initialize_handshake() {
     let result = &answers[0]["result"];
     assert_eq!(result["protocolVersion"], "2025-06-18");
     assert!(result["capabilities"]["tools"].is_object());
-    assert_eq!(result["serverInfo"]["name"], "ubloxide");
+    assert_eq!(result["serverInfo"]["name"], "eldir");
     assert_eq!(result["serverInfo"]["version"], env!("CARGO_PKG_VERSION"));
     assert!(result["instructions"].is_string());
 
@@ -359,7 +359,7 @@ fn keeps_to_one_message_on_each_line() {
 
 /// A folder for the files of one test.
 fn temp_dir(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ubloxide-stdio-{test}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("eldir-stdio-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

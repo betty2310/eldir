@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>ubloxide</string>
+	<string>Eldir</string>
 	<key>CFBundleExecutable</key>
-	<string>ubloxide</string>
+	<string>eldir</string>
 	<key>CFBundleIconFile</key>
-	<string>ubloxide</string>
+	<string>eldir</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.betty2310.ubloxide</string>
+	<string>io.github.betty2310.eldir</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ubloxide</string>
+	<string>Eldir</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

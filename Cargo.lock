@@ -1445,6 +1445,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "eldir"
+version = "0.1.13"
+dependencies = [
+ "async-channel",
+ "aws-lc-rs",
+ "embed-resource",
+ "flate2",
+ "gnss-core",
+ "gnss-link",
+ "gnss-mcp",
+ "gpui-kit",
+ "image",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "self-replace",
+ "semver",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tar",
+ "tempfile",
+ "ureq",
+ "windows 0.62.2",
+ "x11rb",
+ "zip",
+]
+
+[[package]]
 name = "embed-resource"
 version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7154,36 +7184,6 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
-
-[[package]]
-name = "ubloxide"
-version = "0.1.13"
-dependencies = [
- "async-channel",
- "aws-lc-rs",
- "embed-resource",
- "flate2",
- "gnss-core",
- "gnss-link",
- "gnss-mcp",
- "gpui-kit",
- "image",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "raw-window-handle",
- "self-replace",
- "semver",
- "serde_json",
- "sha2 0.10.9",
- "sysinfo",
- "tar",
- "tempfile",
- "ureq",
- "windows 0.62.2",
- "x11rb",
- "zip",
-]
 
 [[package]]
 name = "uds_windows"

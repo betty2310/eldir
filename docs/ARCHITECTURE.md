@@ -12,7 +12,7 @@ the same time.
 | `crates/gnss-core` | Framer, message decoders, the stores of each feature, replay index. No IO, no UI. | nothing |
 | `crates/gnss-link` | Sources (serial, TCP, file replay), recorder, the receiver thread, dialogues with a receiver. No UI. | `gnss-core`, `serialport` |
 | `crates/gnss-mcp` | The tools an agent calls to inspect the open receivers, MCP on stdin and stdout, and the local link that carries a call to the app. No UI. | `gnss-core`, `gnss-link`, `serde_json`, `getrandom` |
-| `crates/ubloxide` | The app. All GPUI code: window, sidebar, panes and tabs, panels, theme, and the `--bench` mode. Also the command `ubloxide mcp`, which opens no window. | the three above, `gpui-kit` |
+| `crates/eldir` | The app. All GPUI code: window, sidebar, panes and tabs, panels, theme, and the `--bench` mode. Also the command `eldir mcp`, which opens no window. | the three above, `gpui-kit` |
 | `xtask` | `cargo xtask proof`: measures the app and captures each panel. | `serde_json` |
 
 ## The pipeline of one receiver
@@ -24,8 +24,8 @@ source            serial port, TCP socket, or file replay    gnss-link/src/sourc
   -> decoder      one typed Message for each frame           gnss-core/src/msg/
   -> stores       what each feature shows                    gnss-core/src/state/
   -> snapshot     a copy of all stores, 20 per second        gnss-link/src/receiver.rs
-  -> Receiver     GPUI entity, one cx.notify() per snapshot  ubloxide/src/app/receiver.rs
-  -> panels       read the snapshot when they draw           ubloxide/src/panels/
+  -> Receiver     GPUI entity, one cx.notify() per snapshot  eldir/src/app/receiver.rs
+  -> panels       read the snapshot when they draw           eldir/src/panels/
 ```
 
 - **The recorder is first.** The thread writes each chunk to the `.ubx` file
@@ -80,7 +80,7 @@ receiver, at any message rate.
 An agent reads the state that the UI reads, and nobody works for it.
 
 ```text
-agent  <- MCP on stdio ->  `ubloxide mcp`  <- one JSON line ->  the app
+agent  <- MCP on stdio ->  `eldir mcp`  <- one JSON line ->  the app
                            (no window)       on 127.0.0.1      link thread -> tool -> Roster
 ```
 
@@ -98,11 +98,11 @@ agent  <- MCP on stdio ->  `ubloxide mcp`  <- one JSON line ->  the app
    until a connection comes, so it costs no CPU while no agent calls.
 4. The app starts the link after its window opens and writes the port and
    a new token to `agent.json` in its config folder, which only the user
-   can read (`ubloxide/src/agent.rs`, `gnss-mcp/src/agent_file.rs`). It
+   can read (`eldir/src/agent.rs`, `gnss-mcp/src/agent_file.rs`). It
    removes the file when it quits or when the user turns the link off in
    Settings. A measurement run (`--bench`) starts the link too, so that the
    proof measures its cost, with its file in the temp folder.
-5. An agent starts the app as `ubloxide mcp`. `main.rs` sees the argument
+5. An agent starts the app as `eldir mcp`. `main.rs` sees the argument
    before it starts GPUI, so the command opens no window. It speaks MCP on
    stdin and stdout (`gnss-mcp/src/stdio.rs`), and for each tool call it
    reads `agent.json` and sends the call through the link. It thus finds an
@@ -116,17 +116,17 @@ more step, because the app must run it on the UI thread.
    (`gnss-mcp/src/tools/actions.rs`, `gnss-mcp/src/actions.rs`). A call that
    cannot work, such as a restart of a file replay, fails there.
 2. The link thread sends the action to the workspace on a channel and
-   waits for the answer (`ubloxide/src/agent.rs`). The task that takes it
+   waits for the answer (`eldir/src/agent.rs`). The task that takes it
    sleeps until an action comes, as the snapshot wake of a receiver does.
 3. The workspace runs the function that the button of the user calls
-   (`ubloxide/src/app/agent_actions.rs`), so the window shows the result
+   (`eldir/src/app/agent_actions.rs`), so the window shows the result
    with no extra code. With Agent actions set to "Ask me" it first shows a
    dialog with Allow and Deny; no answer in 60 seconds is a refusal. With
    "Off", the default, the call fails before it reaches the workspace.
 
 The window shows which agents are connected, with no timer.
 
-1. `ubloxide mcp` gets the name of the agent from MCP: `clientInfo` of the
+1. `eldir mcp` gets the name of the agent from MCP: `clientInfo` of the
    handshake, or of each request in the revision with no handshake
    (`gnss-mcp/src/stdio.rs`). The agent gives this text itself, so the app
    cleans it and only shows it (`gnss-mcp/src/presence.rs`).
@@ -139,7 +139,7 @@ The window shows which agents are connected, with no timer.
    sleeps in the system until then.
 4. The report goes to the workspace on the channel of the actions. The
    workspace shows a toast "Agent connected" and a mark in the status bar
-   while an agent is connected (`ubloxide/src/app/agent_actions.rs`).
+   while an agent is connected (`eldir/src/app/agent_actions.rs`).
 
 A tool result is compact JSON. A name ends with its unit, `age_s` is the
 time since the newest data, and a long list is `columns` and `rows` with a
@@ -152,11 +152,11 @@ the agent reads to choose a tool, so change it with the same care as code.
 |---|---|
 | Decode more fields of a message | The file of the message in `gnss-core/src/msg/`. Return the fields from `Describe::fields` so the message monitor shows them. |
 | Keep a value or a history for a view | The store of the feature in `gnss-core/src/state/`. A store must be cheap to copy: use `Ring` for a history and `Arc` for a large value. |
-| Show it | The panel in `ubloxide/src/panels/`. Read `receiver.read(cx).snapshot()` in `render`. Take colors, fonts, and widgets from the theme as `docs/THEME.md` says. |
+| Show it | The panel in `eldir/src/panels/`. Read `receiver.read(cx).snapshot()` in `render`. Take colors, fonts, and widgets from the theme as `docs/THEME.md` says. |
 | Talk to the receiver | A `LinkTask` in `gnss-link/src/tasks/`. |
 | Add a source | A file in `gnss-link/src/source/` that implements `ByteSource`. |
 | Let an agent read it | The tool for it in `gnss-mcp/src/tools/`, or a new tool: its definition and its line in `call` in `tools/mod.rs`, and a test in `gnss-mcp/tests/tools.rs` with values from a separate decoder. |
-| Let an agent do it | A variant of `Action` in `gnss-mcp/src/actions.rs`, its tool in `gnss-mcp/src/tools/actions.rs` (add its name to `ACTIONS`), and its run and its question text in `ubloxide/src/app/agent_actions.rs`. Call the function that the UI already calls. |
+| Let an agent do it | A variant of `Action` in `gnss-mcp/src/actions.rs`, its tool in `gnss-mcp/src/tools/actions.rs` (add its name to `ACTIONS`), and its run and its question text in `eldir/src/app/agent_actions.rs`. Call the function that the UI already calls. |
 
 Each MVP message already has a decoder file, a `Message` variant, and a
 store. The shared files below then need no change.
@@ -164,7 +164,7 @@ store. The shared files below then need no change.
 Shared files. Change them only in a small pull request of their own:
 `gnss-core/src/{lib,frame,ubx,ring,time}.rs`, `msg/mod.rs`, `msg/bytes.rs`,
 `state/mod.rs`, `gnss-link/src/{lib,receiver,task}.rs`, `source/mod.rs`,
-`source/tcp.rs`, `tasks/mod.rs`, `ubloxide/src/{main,cli}.rs`,
+`source/tcp.rs`, `tasks/mod.rs`, `eldir/src/{main,cli}.rs`,
 `app/{mod,receiver,workspace,tab,panes,layout,sidebar,quick_open}.rs`,
 `app/{status_bar,empty_state}.rs`, `panels/mod.rs`, `theme/`, `settings.rs`,
 `widgets/{mod,layout,format,paint,chart,sky_plot}.rs`, `harness/`, and
@@ -173,7 +173,7 @@ Shared files. Change them only in a small pull request of their own:
 ## Feature slices
 
 Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
-`gnss-link/src`, and `app` is `ubloxide/src`.
+`gnss-link/src`, and `app` is `eldir/src`.
 
 | Slice | Owns | Needs first |
 |---|---|---|
@@ -191,7 +191,7 @@ Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
 | 12. Raw measurements | `core/msg/rxm_rawx.rs`, `core/state/raw.rs`, `app/panels/raw.rs` | nothing |
 | 13. Update | `app/app/update.rs`, `app/app/update/`, the "Write latest.json" step of `.github/workflows/release.yml` | nothing |
 | 14. Reset | `link/tasks/reset.rs`, `app/app/reset.rs`, `app/panels/runs.rs` | slice 2, to turn the messages on again after a restart |
-| 15. Agent | `link/roster.rs`, all of `gnss-mcp/`, `app/agent.rs`, `app/app/agent_actions.rs`, `ubloxide/tests/mcp.rs`, the Agents section of `app/app/settings_dialog.rs` | nothing. Each tool reads the stores of the other slices, and each action calls a function of slice 1, 2, 3, or 14. |
+| 15. Agent | `link/roster.rs`, all of `gnss-mcp/`, `app/agent.rs`, `app/app/agent_actions.rs`, `eldir/tests/mcp.rs`, the Agents section of `app/app/settings_dialog.rs` | nothing. Each tool reads the stores of the other slices, and each action calls a function of slice 1, 2, 3, or 14. |
 
 ## Proof
 
@@ -203,7 +203,7 @@ the sky plots of all 4 side by side in Compare, and at most
 10% of one core when idle. Startup time and frame rate are the targets that
 count for now. The idle limit is wide because GPUI on Windows wakes one thread
 at each display refresh. Memory has no target; the report shows it.
-The app measures itself in its normal window (`ubloxide --bench`). While it
+The app measures itself in its normal window (`eldir --bench`). While it
 measures, each frame draws the whole window again, which is the worst case.
 The window must be the active window: GPUI limits other windows to 30 frames
 per second, and the report says when that occurred.

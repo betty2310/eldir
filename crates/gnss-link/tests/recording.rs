@@ -124,7 +124,7 @@ fn contains(whole: &[u8], part: &[u8]) -> bool {
 
 #[test]
 fn one_session_records_each_receiver_with_its_header_and_every_byte() {
-    let root = std::env::temp_dir().join(format!("ubloxide-session-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("eldir-session-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
 
     let receivers: Vec<_> = RUN1
