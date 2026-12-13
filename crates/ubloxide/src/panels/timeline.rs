@@ -3,7 +3,9 @@
 //!
 //! The bar has play, pause, speed, the previous and next event, and one lane
 //! for each file of the group. A lane is green where the receiver had a fix
-//! and marks each jamming (J) and spoofing (S) alert. A press or a drag on
+//! and marks each jamming (J) and spoofing (S) alert, each restart (C, W,
+//! or H for a cold, warm, or hot start from the session timeline, R for a
+//! restart of no known type), and the time to first fix after it. A press or a drag on
 //! the lanes seeks there. While the files are linked, every command goes to
 //! all of them (see `app/sync.rs`).
 //!
@@ -14,7 +16,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gnss_core::state::events::{Event, EventKind};
+use gnss_core::state::events::{Event, EventKind, StartType};
 use gnss_core::state::security::Level;
 use gnss_core::time::StreamTime;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -50,12 +52,20 @@ fn progress(position: f64, length: f64) -> f32 {
     }
 }
 
-/// An alert mark on a lane.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Alert {
+/// A mark on a lane, with a short text after it.
+#[derive(Clone, Debug, PartialEq)]
+struct Mark {
     at: f32,
-    letter: char,
-    level: Level,
+    text: SharedString,
+    tone: Tone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tone {
+    /// A jamming or spoofing alert at this level.
+    Alert(Level),
+    /// A restart or the first fix after it.
+    Restart,
 }
 
 /// What one lane shows, as fractions of the group's time span.
@@ -65,7 +75,7 @@ struct LaneMarks {
     file: (f32, f32),
     /// The parts where the receiver had a fix.
     fix: Vec<(f32, f32)>,
-    alerts: Vec<Alert>,
+    marks: Vec<Mark>,
 }
 
 /// `shift_ms` moves the file's times to group times, as in [`Lane`].
@@ -77,28 +87,41 @@ fn lane_marks(file: &FileSummary, shift_ms: i64, start: StreamTime, end: StreamT
     let range = (at(file.start), at(file.end));
     let mut fix = Vec::new();
     let mut since = None;
-    let mut alerts = Vec::new();
+    let mut marks = Vec::new();
     for event in &file.markers {
-        match event.kind {
-            EventKind::FixGained => since = Some(at(event.time)),
-            EventKind::FixLost => fix.extend(since.take().map(|from| (from, at(event.time)))),
-            EventKind::Jamming(level) => alerts.push(Alert {
-                at: at(event.time),
-                letter: 'J',
-                level,
-            }),
-            EventKind::Spoofing(level) => alerts.push(Alert {
-                at: at(event.time),
-                letter: 'S',
-                level,
-            }),
-        }
+        let at = at(event.time);
+        let (text, tone): (SharedString, Tone) = match event.kind {
+            EventKind::FixGained => {
+                since = Some(at);
+                continue;
+            }
+            EventKind::FixLost => {
+                fix.extend(since.take().map(|from| (from, at)));
+                continue;
+            }
+            EventKind::Jamming(level) => ("J".into(), Tone::Alert(level)),
+            EventKind::Spoofing(level) => ("S".into(), Tone::Alert(level)),
+            EventKind::Restart(start) => {
+                let letter = match start {
+                    Some(StartType::Cold) => "C",
+                    Some(StartType::Warm) => "W",
+                    Some(StartType::Hot) => "H",
+                    None => "R",
+                };
+                (letter.into(), Tone::Restart)
+            }
+            EventKind::FirstFix(ttff_ms) => (
+                format!("{:.1} s", f64::from(ttff_ms) / 1000.0).into(),
+                Tone::Restart,
+            ),
+        };
+        marks.push(Mark { at, text, tone });
     }
     fix.extend(since.map(|from| (from, range.1)));
     LaneMarks {
         file: range,
         fix,
-        alerts,
+        marks,
     }
 }
 
@@ -337,7 +360,7 @@ impl Render for Timeline {
                     .px_1()
                     .text_xs()
                     .text_color(muted)
-                    .child("J jamming · S spoofing"),
+                    .child("J jamming · S spoofing · C W H restart"),
             )
             .children(link);
 
@@ -373,6 +396,7 @@ struct LaneStyle {
     fix: Hsla,
     warning: Hsla,
     critical: Hsla,
+    restart: Hsla,
     ended: Hsla,
     playhead: Hsla,
 }
@@ -395,6 +419,8 @@ fn lanes_view(
         fix: theme.success.opacity(0.55),
         warning: theme.warning,
         critical: theme.danger,
+        // Not the blue of the playhead, so a restart does not look like it.
+        restart: theme.foreground,
         ended: theme.muted_foreground,
         playhead: theme.primary,
     };
@@ -500,30 +526,33 @@ fn paint_lane(
         }
         span((from, to), style.fix, window);
     }
-    let (mut last_tick, mut last_letter) = (f32::MIN, f32::MIN);
-    for alert in &marks.alerts {
-        if alert.at < last_tick + 2.0 * pixel {
+    // The end of the newest text, so the next text does not cover it.
+    let (mut last_tick, mut text_end) = (f32::MIN, f32::MIN);
+    for mark in &marks.marks {
+        if mark.at < last_tick + 2.0 * pixel {
             continue;
         }
-        last_tick = alert.at;
-        let color = match alert.level {
-            Level::Critical => style.critical,
-            level if level.is_alert() => style.warning,
-            _ => style.ended,
+        last_tick = mark.at;
+        let color = match mark.tone {
+            Tone::Restart => style.restart,
+            Tone::Alert(Level::Critical) => style.critical,
+            Tone::Alert(level) if level.is_alert() => style.warning,
+            Tone::Alert(_) => style.ended,
         };
         window.paint_quad(fill(
             Bounds::new(
-                point(x(alert.at), bounds.origin.y),
+                point(x(mark.at), bounds.origin.y),
                 size(px(2.), bounds.size.height),
             ),
             color,
         ));
-        if alert.at < last_letter + 10.0 * pixel {
+        if mark.at < text_end {
             continue;
         }
-        last_letter = alert.at;
+        // About 6 px for each character of the 10 px mono font, and a gap.
+        text_end = mark.at + (mark.text.len() as f32 * 6.0 + 7.0) * pixel;
         Label {
-            text: alert.letter.to_string().into(),
+            text: mark.text.clone(),
             size: px(10.),
             color,
             family: family.clone(),
@@ -531,7 +560,7 @@ fn paint_lane(
         }
         .paint(
             point(
-                x(alert.at) + px(3.),
+                x(mark.at) + px(3.),
                 bounds.origin.y + bounds.size.height / 2.,
             ),
             Anchor::Left,
@@ -552,11 +581,12 @@ fn paint_lane(
 mod tests {
     use gnss_core::time::StreamTime;
 
-    use gnss_core::state::events::{Event, EventKind};
+    use gnss_core::state::events::{Event, EventKind, StartType};
     use gnss_core::state::security::Level;
 
     use super::{
-        Alert, clock, event_reference, lane_marks, next_event, previous_event, progress, time_at,
+        Mark, Tone, clock, event_reference, lane_marks, next_event, previous_event, progress,
+        time_at,
     };
     use crate::app::sync::FileSummary;
 
@@ -575,19 +605,28 @@ mod tests {
                 event(4_000, EventKind::FixLost),
                 event(5_000, EventKind::Jamming(Level::Critical)),
                 event(6_000, EventKind::FixGained),
+                event(7_000, EventKind::Restart(Some(StartType::Cold))),
+                event(9_000, EventKind::FirstFix(17_312)),
+                event(10_000, EventKind::Restart(None)),
             ],
         };
         let marks = lane_marks(&file, -1_000, StreamTime(0), StreamTime(20_000));
         assert_eq!(marks.file, (0.1, 0.6));
         // The fix that is not lost lasts to the end of the file.
         assert_eq!(marks.fix, vec![(0.15, 0.25), (0.35, 0.6)]);
+        let mark = |at, text: &str, tone| Mark {
+            at,
+            text: text.to_owned().into(),
+            tone,
+        };
         assert_eq!(
-            marks.alerts,
-            vec![Alert {
-                at: 0.3,
-                letter: 'J',
-                level: Level::Critical
-            }]
+            marks.marks,
+            vec![
+                mark(0.3, "J", Tone::Alert(Level::Critical)),
+                mark(0.4, "C", Tone::Restart),
+                mark(0.5, "17.3 s", Tone::Restart),
+                mark(0.55, "R", Tone::Restart),
+            ]
         );
     }
 

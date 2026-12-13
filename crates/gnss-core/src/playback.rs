@@ -64,9 +64,9 @@ impl ReplayIndex {
     /// Indexes a recording that is in memory. See [`IndexBuilder`] for a
     /// file that is read in chunks.
     pub fn scan(bytes: &[u8], times: Option<&TimeIndex>) -> Self {
-        let mut builder = IndexBuilder::default();
+        let mut builder = IndexBuilder::new(times.cloned());
         builder.push(bytes);
-        builder.finish(times)
+        builder.finish()
     }
 
     pub fn epochs(&self) -> &[Epoch] {
@@ -165,11 +165,25 @@ pub struct IndexBuilder {
     /// Events with the offset of their frame. Their time is known when the
     /// epochs are.
     events: Vec<(u64, EventKind)>,
+    /// Restarts and first fixes from the session timeline, at their file
+    /// offsets.
+    logged: Vec<(u64, EventKind)>,
+    /// The recording's side file, when it has one.
+    times: Option<TimeIndex>,
     ubx_frames: u64,
     len: u64,
 }
 
 impl IndexBuilder {
+    /// `times` is the recording's side file, when it has one. Without it,
+    /// the epoch times start at 0 and follow the receiver's `iTOW`.
+    pub fn new(times: Option<TimeIndex>) -> Self {
+        Self {
+            times,
+            ..Self::default()
+        }
+    }
+
     pub fn push(&mut self, bytes: &[u8]) {
         self.len += bytes.len() as u64;
         let mut reader = std::mem::take(&mut self.reader);
@@ -212,8 +226,11 @@ impl IndexBuilder {
                 | MessageKey::MON_RF
         ) {
             let msg = msg::decode(frame);
+            // The time the frame arrived, so that the detector can tell a
+            // restart from the time since the receiver started.
+            let time = self.times.as_ref().and_then(|t| t.time_at(frame.offset));
             let cx = FrameCx {
-                time: StreamTime::ZERO,
+                time: time.unwrap_or(StreamTime::ZERO),
                 frame,
                 msg: &msg,
             };
@@ -223,12 +240,48 @@ impl IndexBuilder {
         }
     }
 
-    /// `times` is the recording's side file, when it has one. Without it,
-    /// the epoch times start at 0 and follow the receiver's `iTOW`.
-    pub fn finish(mut self, times: Option<&TimeIndex>) -> ReplayIndex {
+    /// Adds the restarts and first fixes that the session timeline of the
+    /// recording names, as [`EventKind::Restart`] with its start type and
+    /// [`EventKind::FirstFix`], each at its file offset. They replace the
+    /// restarts that NAV-STATUS shows after them. A restart that no logged
+    /// reset explains, such as after a power cut, stays.
+    pub fn add_logged(&mut self, events: impl IntoIterator<Item = (u64, EventKind)>) {
+        self.logged.extend(events);
+    }
+
+    fn merge_logged(&mut self) {
+        if self.logged.is_empty() {
+            return;
+        }
+        let resets: Vec<u64> = self
+            .logged
+            .iter()
+            .filter(|(_, kind)| matches!(kind, EventKind::Restart(_)))
+            .map(|&(offset, _)| offset)
+            .collect();
+        let mut previous: Option<u64> = None;
+        let mut drop_fix = false;
+        self.events.retain(|&(offset, kind)| match kind {
+            EventKind::Restart(_) => {
+                let explained = resets
+                    .iter()
+                    .any(|&reset| reset <= offset && previous.is_none_or(|p| reset > p));
+                previous = Some(offset);
+                drop_fix = explained;
+                !explained
+            }
+            EventKind::FirstFix(_) => !std::mem::take(&mut drop_fix),
+            _ => true,
+        });
+        self.events.append(&mut self.logged);
+        self.events.sort_by_key(|&(offset, _)| offset);
+    }
+
+    pub fn finish(mut self) -> ReplayIndex {
         let mut reader = std::mem::take(&mut self.reader);
         reader.finish(|frame| self.on_frame(&frame));
         self.reader = reader;
+        self.merge_logged();
         let mut epochs = if !self.pvt.epochs.is_empty() {
             self.pvt.epochs
         } else if !self.nav.epochs.is_empty() {
@@ -246,7 +299,7 @@ impl IndexBuilder {
             let time = epochs.first().map_or(StreamTime::ZERO, |first| first.time);
             epochs.insert(0, Epoch { offset: 0, time });
         }
-        if let Some(times) = times {
+        if let Some(times) = &self.times {
             // The computer's clock can step back during a recording, such
             // as after a time sync. The replay and the charts need a clock
             // that never goes back, so such epochs keep the latest time.
@@ -282,6 +335,7 @@ impl IndexBuilder {
 mod tests {
     use super::*;
     use crate::msg::{self, FixType, Gnss};
+    use crate::state::events::StartType;
     use crate::state::{FrameCx, ReceiverState};
     use crate::time_index::{IndexEntry, MAGIC};
 
@@ -477,6 +531,68 @@ mod tests {
             .find(|epoch| epoch.offset >= 100_000)
             .unwrap();
         assert_eq!(first_late.time, StreamTime(1_796_000_100_000));
+    }
+
+    /// NAV-STATUS with a time to first fix and the time since the start.
+    fn nav_status(ttff_ms: u32, msss_ms: u32) -> Vec<u8> {
+        let mut p = [0u8; 16];
+        p[8..12].copy_from_slice(&ttff_ms.to_le_bytes());
+        p[12..16].copy_from_slice(&msss_ms.to_le_bytes());
+        crate::ubx::encode(MessageKey::NAV_STATUS, &p)
+    }
+
+    #[test]
+    fn the_session_timeline_names_the_restarts_it_sent_and_others_stay_unnamed() {
+        // A receiver that runs, gets a logged cold start, and later restarts
+        // by itself, such as after a power cut.
+        let frames = [
+            nav_status(28_000, 3_600_000),
+            nav_status(0, 4_000), // restart after the logged reset
+            nav_status(17_312, 18_000),
+            nav_status(17_312, 60_000),
+            nav_status(0, 2_000), // restart with no logged reset
+            nav_status(24_000, 25_000),
+        ];
+        let mut file = Vec::new();
+        let mut starts = Vec::new();
+        for frame in &frames {
+            starts.push(file.len() as u64);
+            file.extend_from_slice(frame);
+        }
+        let kinds = |index: &ReplayIndex| -> Vec<EventKind> {
+            index.markers().iter().map(|marker| marker.kind).collect()
+        };
+
+        // An old recording: restarts from NAV-STATUS only.
+        let old = ReplayIndex::scan(&file, None);
+        assert_eq!(
+            kinds(&old),
+            [
+                EventKind::Restart(None),
+                EventKind::FirstFix(17_312),
+                EventKind::Restart(None),
+                EventKind::FirstFix(24_000),
+            ]
+        );
+
+        // The log: the reset went out after the first frame, and its first
+        // fix line is at the end of the third frame.
+        let mut builder = IndexBuilder::new(None);
+        builder.push(&file);
+        builder.add_logged([
+            (starts[1], EventKind::Restart(Some(StartType::Cold))),
+            (starts[3], EventKind::FirstFix(17_312)),
+        ]);
+        let logged = builder.finish();
+        assert_eq!(
+            kinds(&logged),
+            [
+                EventKind::Restart(Some(StartType::Cold)),
+                EventKind::FirstFix(17_312),
+                EventKind::Restart(None),
+                EventKind::FirstFix(24_000),
+            ]
+        );
     }
 
     #[test]

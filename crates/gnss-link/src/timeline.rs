@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 
 use gnss_core::msg::Message;
 use gnss_core::state::FrameCx;
+use gnss_core::state::events::{EventKind, StartType};
 use gnss_core::time::StreamTime;
 
 use crate::recorder::Recorder;
@@ -165,6 +166,59 @@ pub fn create(dir: &Path, start: StreamTime) -> io::Result<PathBuf> {
     file.write_all(format!("{line}\n").as_bytes())?;
     file.sync_data()?;
     Ok(path)
+}
+
+/// The restarts and first fixes of `recording` in the timeline of its
+/// session folder, at their offsets in the file, for a replay. Empty when
+/// the folder has no timeline or the timeline does not name the file. A
+/// reset that did not restart the receiver is left out. A last line that a
+/// crash cut is ignored.
+pub fn read_runs(recording: &Path) -> Vec<(u64, EventKind)> {
+    let (Some(dir), Some(name)) = (recording.parent(), recording.file_name()) else {
+        return Vec::new();
+    };
+    let Ok(text) = std::fs::read_to_string(dir.join(FILE_NAME)) else {
+        return Vec::new();
+    };
+    let lines: Vec<serde_json::Value> = text
+        .split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let name = name.to_string_lossy();
+    let Some(rx) = lines.iter().find_map(|line| {
+        (line["event"] == "record_start" && line["file"] == *name).then(|| line["rx"].as_u64())?
+    }) else {
+        return Vec::new();
+    };
+    let mut events = Vec::new();
+    for line in lines.iter().filter(|line| line["rx"].as_u64() == Some(rx)) {
+        let Some(offset) = line["offset"].as_u64() else {
+            continue;
+        };
+        let start = line["start"].as_str().and_then(StartType::from_key);
+        match line["event"].as_str() {
+            Some("reset") => events.push((offset, EventKind::Restart(start))),
+            Some("reset_failed") => {
+                let last = events
+                    .iter()
+                    .rposition(|(_, kind)| matches!(kind, EventKind::Restart(_)));
+                if let Some(last) = last {
+                    events.remove(last);
+                }
+            }
+            Some("first_fix") => {
+                if let Some(ttff) = line["ttff_ms"]
+                    .as_u64()
+                    .and_then(|ms| u32::try_from(ms).ok())
+                {
+                    events.push((offset, EventKind::FirstFix(ttff)));
+                }
+            }
+            _ => {}
+        }
+    }
+    events
 }
 
 /// A JSON string.
@@ -374,6 +428,49 @@ mod tests {
             ]
         );
         assert!(TimelineWriter::open(&dir.join("elsewhere").join("rx1_a.ubx")).is_none());
+
+        // A replay reads the runs of its file back. A failed reset and the
+        // lines of another receiver are left out, and so is a line that a
+        // crash cut.
+        let mut rx1 = TimelineWriter::open(&dir.join("rx1_usbmodem11301.ubx")).unwrap();
+        rx1.write(start, 0, &Note::RecordStart { model: None })
+            .unwrap();
+        rx1.write(start, 500, &Note::Reset(ResetKind::Warm))
+            .unwrap();
+        let why = "no restart".to_owned();
+        let failed = Note::ResetFailed {
+            kind: ResetKind::Warm,
+            why,
+        };
+        rx1.write(start, 900, &failed).unwrap();
+        rx1.write(start, 1200, &Note::Reset(ResetKind::Hot))
+            .unwrap();
+        let fix = Note::FirstFix {
+            kind: ResetKind::Hot,
+            ttff_ms: 1_786,
+        };
+        rx1.write(start, 1300, &fix).unwrap();
+        let mut file = OpenOptions::new()
+            .append(true)
+            .open(dir.join(FILE_NAME))
+            .unwrap();
+        file.write_all(br#"{"time":"2026-12-13T07:02:10.420Z","rx":1,"offset":1400,"event":"res"#)
+            .unwrap();
+        assert_eq!(
+            read_runs(&dir.join("rx1_usbmodem11301.ubx")),
+            [
+                (1200, EventKind::Restart(Some(StartType::Hot))),
+                (1300, EventKind::FirstFix(1_786)),
+            ]
+        );
+        assert_eq!(
+            read_runs(&dir.join("rx2_usbmodem11401.ubx")),
+            [
+                (1000, EventKind::Restart(Some(StartType::Cold))),
+                (2000, EventKind::FirstFix(24_086)),
+            ]
+        );
+        assert_eq!(read_runs(&dir.join("rx3_other.ubx")), []);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
