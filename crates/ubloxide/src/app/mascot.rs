@@ -1,43 +1,61 @@
 //! The mascot, our cat as a small GNSS satellite, as pixel art: the art of
-//! `docs/design/app-icon-windows-small.png`, one letter for each pixel. The
-//! start page flies it over its satellites, and the title bar shows it.
-//! Quads draw it, so each pixel of the art covers whole pixels of the
-//! screen at any scale, and startup decodes no image for it.
+//! `docs/design/mascot/cat-satellite.png` and the About dialog, one letter
+//! for each pixel. The start page flies it over its satellites, and the
+//! title bar shows it. Quads draw it, so each pixel of the art covers whole
+//! pixels of the screen, and startup decodes no image for it.
 
 use gpui_kit::*;
 
-pub const ROWS: [&str; 20] = [
-    "............YO............",
-    "............Gs............",
-    "...........yOOo...........",
-    "........NCCccccCN.........",
-    "......NCCchhhhhhccN.......",
-    ".....NcCChHHHHHHhhhN......",
-    ".....CcChHHWWHHWWHHhN.....",
-    "....NcChHHWwWWWwWHhhN.....",
-    "....CcChHHWWWWWWWWHHN.....",
-    "...yCChHHWWkWWWWkWHHOy....",
-    "...OOhHHWWWWWWWWWWWHOO....",
-    "...OOhHHWWWkWkkWkWWHOo....",
-    "....oOhHHwWWkWWkWWwHro....",
-    ".....oOhHwwWWWWWWwwro.....",
-    "CccccNogwwwwwwwwwwgoNCcccc",
-    "chnhNyOoOOYYYYYYOOoOychnhN",
-    "cHnHNyOoOOOOOOOOOOoOycHnHN",
-    "chnhN.roOOOOOOOOOOor.chnhN",
-    "chnhN..roooOOOOooor..chnhN",
-    "NNNNN...rrrrrrrrrr...NNNNN",
+pub const ROWS: [&str; 37] = [
+    "...........................YO...........................",
+    "...........................Oo...........................",
+    "...........................Gs...........................",
+    "...........................Gs...........................",
+    "...........................Gs...........................",
+    "..........................yOOo..........................",
+    "......................NNCCccccccNN......................",
+    ".....................CCCHHHHHHHdhhh.....................",
+    "...................NCCHHHHHHHHHHddhhN...................",
+    "..................NCHHHcccHHHHHHHHddhN..................",
+    ".................CHHCCcHHHHHHHHHHHHddhh.................",
+    "................NCHCCCHHHHHHHHHHHHHNddhN................",
+    "...............NCHCCCCHHHHHHHHHHHHWWkddhN...............",
+    "..............NCHHCCCWWHHHHHHHHHHWSwkHddhN..............",
+    "..............CHHCCcwgWWHHWWWWHHWWgwwkdddh..............",
+    ".............NcHHckSwwwWWWWWWWWWWwwwwkdddh..............",
+    "..............cHcHkWwgWWWWWWWWWWWWgwwNdddh..............",
+    "............NcHHcHNWwWWWWWWWWWWWWWWwwNddddhk............",
+    "...........YYcHHHHNWWWWWWWWWWWWWWWWWWwddddhOO...........",
+    "..........NYOhHHHHWWWWWWWWWWWWWWWWWWWWddddhOYk..........",
+    "...........OOhdHHWWWWWkkWWWWWWWWkkWWWWwdmdhOOk..........",
+    "...........OOhdHHWWWWWkkWWWWWWWWkkWWWWwdbdhOON..........",
+    "..........NoohddkWWWWWWWWWWWWWWWWWWWWWwNgdhooN..........",
+    "...........ooNddkWWWWWWWWkWkkWkWWWWWWWwkgdoooN..........",
+    "...........koOkdkWWWWWWWWWkWWkWWWWWWWWwggNooN...........",
+    ".............OkdNwWWWWWWWWWWWWWWWWWWWwwgdkoN............",
+    "...............kdkwWWWWWWWWWWWWWWWWWwwwdk...............",
+    "CcccccccccccN..YkdwwwWWWWWWWWWWWWWwwwWdkO..CcccccccccccN",
+    "chhhnhhhnhhHN..OYdkgwwwwWWWWWWWWwwwwgkkOo..chhhnhhhnhhHN",
+    "chhHnHhHnHHHNrrkOYksggwwwwwwwwwwwwgggkOo.rrchhHnHhHnHHHN",
+    "cnnnnnnnnnnnNyyyoOYkkkgwwwwwwwwwwgNkkOokyyycnnnnnnnnnnnN",
+    "chhHnHhHnHHHNOOOooOOOOYYYYYYYYYYYOOoooooOOOchhHnHhHnHHHN",
+    "chhHnHHHnHHHNoooookkOOOOOOOOOOOOOOookkooooochhHnHHHnHHHN",
+    "chhhnhhhnhhHNrr.koOOkkOOOOOOOOOOOokkoook.rrchhhnhhhnhhHN",
+    "NNNNNNNNNNNNN....NOOOYYkkkkkkkkkkooooo.....NNNNNNNNNNNNN",
+    "....................kkOOOOOOOOOOoook....................",
+    "......................NNNNNNNNNNNN......................",
 ];
 
-/// The pixels of the art in the title bar, in points. At 1.5 each pixel of
-/// the art is 3 screen pixels on a 2x display, and the icon fills most of
-/// the height of the title bar, so that the face reads.
-const TITLE_BAR_PIXEL: f32 = 1.5;
+/// The pixels of the art in the title bar, in points. At 1 each pixel of
+/// the art is whole screen pixels at 1x and 2x, and the face reads. The
+/// title bar is tall enough for it (`workspace::TITLE_BAR_HEIGHT`).
+const TITLE_BAR_PIXEL: f32 = 1.;
 
-/// The color of a letter of `ROWS`: `W` and `w` fur, `k` eyes and mouth,
-/// `O`, `o`, `r`, `y`, and `Y` collar and body in the brand color, `H` and
-/// `h` helmet, `c` and `C` glass and solar cells, `N` and `n` outline, `g`,
-/// `G`, and `s` metal. `None` for no pixel.
+/// The color of a letter of `ROWS`: `W` and `w` fur, `k` eyes, mouth, and
+/// dark outline, `O`, `o`, `r`, `y`, and `Y` body in the brand color and
+/// its lights, `H`, `h`, `d`, `m`, and `b` helmet, `c` and `C` glass and
+/// solar cells, `N` and `n` outline, `g`, `G`, and `s` metal, `S` the shine
+/// of the eye. `None` for no pixel.
 pub fn color(cell: char) -> Option<Hsla> {
     let color = match cell {
         'W' => 0xeef2fa,
@@ -50,6 +68,9 @@ pub fn color(cell: char) -> Option<Hsla> {
         'Y' => 0xffd266,
         'H' => 0x215e8a,
         'h' => 0x3892c2,
+        'd' => 0x293e65,
+        'm' => 0x444c72,
+        'b' => 0x435e94,
         'c' => 0x7ad6f2,
         'C' => 0xd8f8ff,
         'N' => 0x1c284c,
@@ -57,6 +78,7 @@ pub fn color(cell: char) -> Option<Hsla> {
         'g' => 0x8692ba,
         'G' => 0xa6b2cc,
         's' => 0x606c88,
+        'S' => 0xfffdf0,
         _ => return None,
     };
     Some(rgb(color).into())

@@ -48,6 +48,11 @@ actions!(
     [OpenRecording, OpenSettings, CheckForUpdates, OpenAbout]
 );
 
+/// The height of the title bar. It is taller than gpui-component's 34 px,
+/// so that the mascot (37 pixels of art, 1 pt each) reads. `main.rs` puts
+/// the macOS window buttons in its middle.
+pub const TITLE_BAR_HEIGHT: Pixels = px(42.);
+
 /// Where the floating toolbar starts: centered, below the tab bars.
 const TOOLBAR_TOP: Pixels = px(40.);
 
@@ -1153,7 +1158,8 @@ impl Render for Workspace {
         let font = theme::body_font(theme.font_family.clone(), cx);
         // gpui-component paints its title bar with a gradient. Zed paints
         // one flat `title_bar.background`, and so does this app.
-        let title_bar = TitleBar::new().bg(theme.title_bar).child(
+        let bar = TitleBar::new().h(TITLE_BAR_HEIGHT).bg(theme.title_bar);
+        let title_bar = bar.child(
             h_flex()
                 .w_full()
                 .pr_2()

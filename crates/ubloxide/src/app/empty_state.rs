@@ -14,6 +14,9 @@ use crate::theme::palette;
 const PIXEL: f32 = 4.;
 /// The size of one pixel of the satellites and the receiver.
 const SPRITE_PIXEL: f32 = 5.;
+/// The size of one pixel of the mascot. Its art has more pixels than the
+/// satellites, so they are smaller, and the mascot is near their size.
+const MASCOT_PIXEL: f32 = 2.;
 /// The time of one step of the mascot. Each step moves it by one pixel of
 /// the scene, so each draw of the scene shows a change. A draw costs some
 /// CPU, so the steps are slow.
@@ -249,8 +252,8 @@ impl Scene {
         // the satellite in the brand color, one pixel each step. In a low or
         // narrow view there is no room for it, so it stays away.
         if let Some(steps) = self.mascot {
-            let half_width = PIXEL * mascot::ROWS[0].len() as f32 / 2.;
-            let half_height = PIXEL * mascot::ROWS.len() as f32 / 2.;
+            let half_width = MASCOT_PIXEL * mascot::ROWS[0].len() as f32 / 2.;
+            let half_height = MASCOT_PIXEL * mascot::ROWS.len() as f32 / 2.;
             let (highest, lowest) = (
                 top + half_height + PIXEL,
                 top + CLEAR.1 * height - half_height - PIXEL,
@@ -265,7 +268,7 @@ impl Scene {
                     &mascot::ROWS,
                     left + half_width + PIXEL + across as f32 * PIXEL,
                     (lowest - bob * PIXEL).max(highest),
-                    PIXEL,
+                    MASCOT_PIXEL,
                     window,
                     mascot::color,
                 );
