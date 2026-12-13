@@ -1,4 +1,4 @@
-//! The file that tells `ubloxide mcp` where the running app listens.
+//! The file that tells `eldir mcp` where the running app listens.
 //!
 //! The app writes `agent.json` to its config folder when it starts its
 //! link: the port and the token of this run. Only the user can read the
@@ -22,7 +22,7 @@ use crate::tools::Error;
 pub const FILE_NAME: &str = "agent.json";
 
 /// What an agent reads when the app does not answer.
-pub const NOT_RUNNING: &str = "ubloxide is not running, or its agent link is off (Settings > Agents). Start ubloxide, then call again.";
+pub const NOT_RUNNING: &str = "Eldir is not running, or its agent link is off (Settings > Agents). Start Eldir, then call again.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentFile {
@@ -101,15 +101,15 @@ fn call_app(file: Option<&AgentFile>, tool: &str, args: &Value) -> Result<Value,
         Ok(result) => result,
         Err(CallError::NotRunning(_)) => Err(Error::Failed(NOT_RUNNING.to_owned())),
         Err(CallError::Refused) => Err(Error::Failed(
-            "ubloxide did not accept the call: the app that listens is not the one that wrote the agent file. Start ubloxide again, then call again.".to_owned(),
+            "Eldir did not accept the call: the app that listens is not the one that wrote the agent file. Start Eldir again, then call again.".to_owned(),
         )),
         Err(CallError::Io(error)) => Err(Error::Failed(format!(
-            "The call did not get an answer from ubloxide ({error}). Call again."
+            "The call did not get an answer from Eldir ({error}). Call again."
         ))),
     }
 }
 
-/// What `ubloxide mcp` gives to [`crate::stdio::serve`]. It sends each tool
+/// What `eldir mcp` gives to [`crate::stdio::serve`]. It sends each tool
 /// call to the app that wrote the file at `path`, and it keeps that app
 /// informed that the agent is connected.
 #[derive(Debug)]

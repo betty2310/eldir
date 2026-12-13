@@ -1,6 +1,6 @@
 //! Measures the running app: startup time, frame rate, memory, and CPU.
 //!
-//! `ubloxide --bench SECONDS` runs the normal app with the normal window,
+//! `eldir --bench SECONDS` runs the normal app with the normal window,
 //! measures it from the inside, writes a JSON report, and quits.
 //! `cargo xtask proof` runs it with 4 receivers and checks the report
 //! against the targets.

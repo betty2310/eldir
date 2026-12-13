@@ -1,4 +1,4 @@
-//! About ubloxide: the mascot, the version, what the app does, and who
+//! About Eldir: the mascot, the version, what the app does, and who
 //! built it. macOS opens it from the app menu, Windows and Linux from the
 //! Version menu.
 
@@ -123,8 +123,9 @@ fn content(mascot: Arc<Image>, cx: &App) -> Div {
                     h_flex()
                         .text_2xl()
                         .font_weight(FontWeight::BOLD)
-                        .child(div().text_color(theme.foreground).child("ubl"))
-                        .child(div().text_color(brand).child("oxide")),
+                        // One color for each syllable: EL-deer.
+                        .child(div().text_color(theme.foreground).child("El"))
+                        .child(div().text_color(brand).child("dir")),
                 )
                 .child(
                     div()

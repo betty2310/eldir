@@ -1,7 +1,7 @@
 //! Carries a tool call from another process on this computer to the app.
 //!
 //! The app starts a [`Server`]. It listens on `127.0.0.1` only, on a port
-//! that the system chooses. A client, such as `ubloxide mcp`, connects and
+//! that the system chooses. A client, such as `eldir mcp`, connects and
 //! sends lines of JSON, and gets one line for each:
 //!
 //! ```text
@@ -272,7 +272,7 @@ fn run(context: &Context, tool: &str, args: &Value) -> Value {
         Ok(Err(Error::Failed(text))) => json!({"error": text}),
         Ok(Err(Error::UnknownTool(name))) => json!({"unknown_tool": name}),
         Err(_) => json!({
-            "error": format!("`{tool}` stopped on an internal error of ubloxide. The receivers are not affected. Other tools still work.")
+            "error": format!("`{tool}` stopped on an internal error of Eldir. The receivers are not affected. Other tools still work.")
         }),
     }
 }
@@ -389,7 +389,7 @@ pub fn call(
         None => Error::Failed(
             answer["error"]
                 .as_str()
-                .unwrap_or("ubloxide gave an answer with no result.")
+                .unwrap_or("Eldir gave an answer with no result.")
                 .to_owned(),
         ),
     }))

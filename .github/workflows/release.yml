@@ -13,7 +13,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - packaging/**
-      - crates/ubloxide/build.rs
+      - crates/eldir/build.rs
   workflow_dispatch:
 
 concurrency:
@@ -54,7 +54,7 @@ jobs:
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       # --locked stops a release whose Cargo.lock has the old version.
-      - run: cargo build --release --locked -p ubloxide --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: cargo build --release --locked -p eldir --target aarch64-apple-darwin --target x86_64-apple-darwin
       - run: packaging/macos/package.sh "${{ needs.version.outputs.version }}" dist
       - uses: actions/upload-artifact@v4
         with:
@@ -68,16 +68,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
-      # crates/ubloxide/build.rs puts the icon into the exe.
-      - run: cargo build --release --locked -p ubloxide
-      # The in-app update takes ubloxide.exe from the zip, in any folder
-      # (crates/ubloxide/src/app/update/install.rs).
+      # crates/eldir/build.rs puts the icon into the exe.
+      - run: cargo build --release --locked -p eldir
+      # The in-app update takes eldir.exe from the zip, in any folder
+      # (crates/eldir/src/app/update/install.rs).
       - name: Package
         shell: pwsh
         run: |
-          $name = "ubloxide-${{ needs.version.outputs.version }}-windows-x86_64"
+          $name = "eldir-${{ needs.version.outputs.version }}-windows-x86_64"
           New-Item -ItemType Directory -Path "dist/$name" | Out-Null
-          Copy-Item target/release/ubloxide.exe, LICENSE, README.md -Destination "dist/$name"
+          Copy-Item target/release/eldir.exe, LICENSE, README.md -Destination "dist/$name"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           Remove-Item -Recurse "dist/$name"
       - uses: actions/upload-artifact@v4
@@ -99,18 +99,18 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libx11-xcb-dev libxcb-xkb-dev libvulkan-dev libfontconfig-dev pkg-config clang
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p ubloxide
+      - run: cargo build --release --locked -p eldir
       # The folders match ~/.local and /usr/local, so one tar command installs
       # the app, its menu entry, and its icon. The in-app update takes
-      # bin/ubloxide from the archive and replaces only the exe.
+      # bin/eldir from the archive and replaces only the exe.
       - name: Package
         run: |
-          name="ubloxide-${{ needs.version.outputs.version }}-linux-x86_64"
+          name="eldir-${{ needs.version.outputs.version }}-linux-x86_64"
           root="dist/$name"
-          install -Dm755 target/release/ubloxide "$root/bin/ubloxide"
-          install -Dm644 packaging/linux/ubloxide.desktop "$root/share/applications/ubloxide.desktop"
-          install -Dm644 packaging/icons/ubloxide-512.png "$root/share/icons/hicolor/512x512/apps/ubloxide.png"
-          install -Dm644 -t "$root/share/doc/ubloxide" LICENSE README.md
+          install -Dm755 target/release/eldir "$root/bin/eldir"
+          install -Dm644 packaging/linux/eldir.desktop "$root/share/applications/eldir.desktop"
+          install -Dm644 packaging/icons/eldir-512.png "$root/share/icons/hicolor/512x512/apps/eldir.png"
+          install -Dm644 -t "$root/share/doc/eldir" LICENSE README.md
           tar -czf "dist/$name.tar.gz" -C dist "$name"
           rm -rf "$root"
       - uses: actions/upload-artifact@v4
@@ -138,15 +138,16 @@ jobs:
           (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           sed "s/@VERSION@/$VERSION/g" packaging/release-notes.md > notes.md
       # The app reads latest.json of the newest release to tell the user about
-      # a new version and to install it (crates/ubloxide/src/app/update.rs).
+      # a new version and to install it (crates/eldir/src/app/update.rs).
       # The keys of "assets" must match the names that the app looks for, and
-      # the app installs a package only when its sha256 matches. Apps from
-      # 0.1.5 on read this file, so keep these keys and add new ones only.
+      # the app installs a package only when its sha256 matches. Each
+      # version of Eldir reads this file, so keep these keys and add new
+      # ones only.
       - name: Write latest.json
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases"
           asset() {
-            local file="ubloxide-$VERSION-$1" sha
+            local file="eldir-$VERSION-$1" sha
             sha=$(awk -v file="$file" '$2 == file { print $1 }' dist/SHA256SUMS.txt)
             if [[ -z "$sha" ]]; then
               echo "::error::SHA256SUMS.txt has no $file." >&2
@@ -182,5 +183,5 @@ jobs:
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag --title "ubloxide $VERSION" \
+            --verify-tag --title "Eldir $VERSION" \
             --notes-file notes.md --generate-notes "${flags[@]}"

@@ -30,11 +30,10 @@ use crate::theme;
 /// GitHub sends this link to the newest release that is not a pre-release.
 /// It is not the GitHub API, so the API limit of 60 requests an hour for
 /// each address does not apply.
-const LATEST_URL: &str =
-    "https://github.com/betty2310/ubloxide/releases/latest/download/latest.json";
+const LATEST_URL: &str = "https://github.com/betty2310/eldir/releases/latest/download/latest.json";
 /// Reads `latest.json` from another place, such as a test server. A test of
 /// the install serves a newer package with it.
-const LATEST_URL_VAR: &str = "UBLOXIDE_UPDATE_URL";
+const LATEST_URL_VAR: &str = "ELDIR_UPDATE_URL";
 /// The first check waits, so that it does not slow the start.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(5);
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -412,11 +411,11 @@ fn available_button(updater: Entity<Updater>, release: Release) -> impl IntoElem
         .small()
         .icon(IconName::ArrowUp)
         .label(format!("{} available", release.version))
-        .tooltip("A new version of ubloxide is out")
+        .tooltip("A new version of Eldir is out")
         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
             let version = release.version.clone();
             let menu = menu.min_w(px(260.)).label(format!(
-                "ubloxide {version} is available. You have {}.",
+                "Eldir {version} is available. You have {}.",
                 current_version()
             ));
             // Without a package and checksum for this system, the browser
@@ -466,9 +465,7 @@ fn restart_button(
             .tooltip(format!("Stop the recording, then restart to use {version}"))
     } else {
         button
-            .tooltip(format!(
-                "ubloxide {version} is installed. Restart to use it."
-            ))
+            .tooltip(format!("Eldir {version} is installed. Restart to use it."))
             .on_click(move |_, _, cx| updater.update(cx, |updater, cx| updater.restart(cx)))
     }
 }
@@ -483,7 +480,7 @@ fn failed_button(
         .small()
         .icon(IconName::TriangleAlert)
         .label("Update failed")
-        .tooltip("ubloxide could not install the update")
+        .tooltip("Eldir could not install the update")
         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu: PopupMenu, _, _| {
             let (retry, release) = (updater.clone(), release.clone());
             let url = release.download_url();
@@ -585,7 +582,7 @@ fn controls(updater: &Entity<Updater>, cx: &App) -> Div {
         .child(
             h_flex()
                 .justify_between()
-                .child(format!("ubloxide {}", current_version()))
+                .child(format!("Eldir {}", current_version()))
                 .child(
                     Button::new("check-updates")
                         .small()
@@ -655,7 +652,7 @@ mod tests {
 
     #[test]
     fn reads_the_package_of_this_system_or_falls_back_to_the_release_page() {
-        let notes = "https://github.com/betty2310/ubloxide/releases/tag/v0.1.5";
+        let notes = "https://github.com/betty2310/eldir/releases/tag/v0.1.5";
         let text = format!(
             r#"{{ "version": "0.1.5", "notes_url": "{notes}",
                  "assets": {{ "{ASSET}": {{ "url": "https://example.com/pkg", "sha256": "ab" }} }} }}"#

@@ -3,20 +3,20 @@
 # docs/design/app-icon-light.png (light), both 1024x1024 squircle tiles.
 # Run it on macOS (for iconutil) with ImageMagick installed, after a change
 # to the app icon, and commit the results:
-#   ubloxide.icns        macOS app bundle
-#   ubloxide.ico         Windows exe (crates/ubloxide/build.rs embeds it)
-#   ubloxide-light.ico   Windows exe, the light icon of Settings
-#   ubloxide-512.png     Linux desktop entry
-#   dock-icon-light.png  the light icon in the macOS Dock (crates/ubloxide/assets)
-#   app-icon-*.png       both icons in Settings, About, and X11 (crates/ubloxide/assets)
+#   eldir.icns           macOS app bundle
+#   eldir.ico            Windows exe (crates/eldir/build.rs embeds it)
+#   eldir-light.ico      Windows exe, the light icon of Settings
+#   eldir-512.png        Linux desktop entry
+#   dock-icon-light.png  the light icon in the macOS Dock (crates/eldir/assets)
+#   app-icon-*.png       both icons in Settings, About, and X11 (crates/eldir/assets)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-tmpdir="$(mktemp -d /tmp/ubloxide-icons.XXXXXX)"
+tmpdir="$(mktemp -d /tmp/eldir-icons.XXXXXX)"
 trap 'rm -rf "$tmpdir"' EXIT
 
 design="$here/../../docs/design"
-assets="$here/../../crates/ubloxide/assets"
+assets="$here/../../crates/eldir/assets"
 dark="$design/app-icon.png"
 light="$design/app-icon-light.png"
 
@@ -61,15 +61,15 @@ make_apple_grid "$dark" "$dark_grid"
 make_apple_grid "$light" "$light_grid"
 
 # Windows .ico (dark = resource 1, light = resource 2).
-make_ico "$dark" "$here/ubloxide.ico"
-make_ico "$light" "$here/ubloxide-light.ico"
+make_ico "$dark" "$here/eldir.ico"
+make_ico "$light" "$here/eldir-light.ico"
 
 # Linux desktop entry.
-magick "$dark_grid" -filter Lanczos -resize 512x512 -strip "PNG32:$here/ubloxide-512.png"
+magick "$dark_grid" -filter Lanczos -resize 512x512 -strip "PNG32:$here/eldir-512.png"
 
 # macOS .icns (dark default bundle icon). Use PNG32: so iconutil always gets
 # 8-bit RGBA.
-iconset="$tmpdir/ubloxide.iconset"
+iconset="$tmpdir/eldir.iconset"
 mkdir -p "$iconset"
 magick "$dark_grid" -filter Lanczos -resize 16x16   -unsharp 0x0.5+0.45+0 -strip "PNG32:$iconset/icon_16x16.png"
 magick "$dark_grid" -filter Lanczos -resize 32x32   -unsharp 0x0.5+0.35+0 -strip "PNG32:$iconset/icon_16x16@2x.png"
@@ -82,7 +82,7 @@ magick "$dark_grid" -filter Lanczos -resize 512x512 -strip "PNG32:$iconset/icon_
 magick "$dark_grid" -filter Lanczos -resize 512x512 -strip "PNG32:$iconset/icon_512x512.png"
 magick "$dark_grid" -strip "PNG32:$iconset/icon_512x512@2x.png"
 
-iconutil --convert icns --output "$here/ubloxide.icns" "$iconset"
+iconutil --convert icns --output "$here/eldir.icns" "$iconset"
 
 # macOS runtime Dock icon for Light mode (512x512 covers 256 pt @ 2x).
 magick "$light_grid" -filter Lanczos -resize 512x512 -strip "PNG32:$assets/dock-icon-light.png"

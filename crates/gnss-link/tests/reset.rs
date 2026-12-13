@@ -182,7 +182,7 @@ fn nav_statuses(ubx: &[u8]) -> Vec<(u64, u64, NavStatus)> {
 
 #[test]
 fn a_cold_start_during_a_recording_cuts_the_file_where_the_timeline_says() {
-    let root = std::env::temp_dir().join(format!("ubloxide-reset-log-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("eldir-reset-log-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let start = gnss_link::source::now();
     let session = Session::new(&root, start);

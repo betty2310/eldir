@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn writes_each_event_as_one_json_line() {
-        let dir = std::env::temp_dir().join(format!("ubloxide-timeline-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("eldir-timeline-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let start = StreamTime(1_797_145_330_412);
         create(&dir, start).unwrap();

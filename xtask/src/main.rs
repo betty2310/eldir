@@ -9,7 +9,7 @@
 //! - `panel-<name>.png`: a screenshot of each panel with 4 receivers.
 //! - `bench-*.json`: the raw report of each run of the app.
 //!
-//! It also starts the release app as `ubloxide mcp`, the command of an
+//! It also starts the release app as `eldir mcp`, the command of an
 //! agent, and fails when the command does not answer on its pipes.
 //!
 //! The command fails when a target is not met. `.github/workflows/proof.yml`
@@ -26,7 +26,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 /// The package and binary name of the app.
-const APP: &str = "ubloxide";
+const APP: &str = "eldir";
 
 /// The 4 receivers of the proof. run1 has 3 recordings, so the first one
 /// plays twice.
@@ -341,7 +341,7 @@ fn bench(
     serde_json::from_str(&text).map_err(|e| format!("{} is not JSON: {e}", out.display()))
 }
 
-/// Starts the app as `ubloxide mcp`, as an agent does, and returns how many
+/// Starts the app as `eldir mcp`, as an agent does, and returns how many
 /// tools it lists. The command must open no window and must end when its
 /// input closes.
 fn agent_tools(app: &Path) -> Result<usize, String> {
@@ -449,7 +449,7 @@ fn markdown(
     args: &Args,
 ) -> String {
     let mut text = format!(
-        "# ubloxide proof on {} ({})\n\n",
+        "# Eldir proof on {} ({})\n\n",
         std::env::consts::OS,
         std::env::consts::ARCH
     );

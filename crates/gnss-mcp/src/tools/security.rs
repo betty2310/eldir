@@ -142,7 +142,7 @@ fn no_decoder(version: u8, raw: &[u8]) -> Value {
     json!({
         "version": version,
         "decoded": false,
-        "note": "ubloxide has no decoder for this version of the message, so its state is unknown. `payload_hex` is the payload.",
+        "note": "Eldir has no decoder for this version of the message, so its state is unknown. `payload_hex` is the payload.",
         "payload_hex": super::messages::hex(raw),
     })
 }

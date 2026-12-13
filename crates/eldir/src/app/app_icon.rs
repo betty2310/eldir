@@ -8,7 +8,7 @@
 //!   2), which the taskbar and Alt-Tab show. A button pinned to the taskbar
 //!   keeps the icon of its shortcut.
 //! - Linux on X11: the window gets the chosen icon. A dock that shows the
-//!   icon of `ubloxide.desktop` instead, such as the one of GNOME, keeps the
+//!   icon of `eldir.desktop` instead, such as the one of GNOME, keeps the
 //!   dark icon. On Wayland an app cannot set its icon through GPUI.
 
 use gpui_kit::{App, Window};
@@ -83,7 +83,7 @@ mod platform {
         let Ok(module) = (unsafe { GetModuleHandleW(None) }) else {
             return;
         };
-        // packaging/windows/ubloxide.rc
+        // packaging/windows/eldir.rc
         let resource = match icon {
             AppIcon::Dark => 1,
             AppIcon::Light => 2,

@@ -237,10 +237,7 @@ fn turns_all_on_and_restores_when_the_recording_stops(
         baud: 38_400,
     });
     assert_eq!(setup.port(), Port::Usb);
-    let dir = std::env::temp_dir().join(format!(
-        "ubloxide-msgout-{product:?}-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("eldir-msgout-{product:?}-{}", std::process::id()));
     let handle = ReceiverHandle::spawn(ReceiverConfig::new(source), || {});
 
     // The setup reads the configuration before the recording starts, so the

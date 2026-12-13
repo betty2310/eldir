@@ -189,7 +189,7 @@ pub(crate) fn recordings(cx: &Context, args: &Value) -> Result<Value, String> {
             }
             None => {
                 out["timeline"] = Value::Null;
-                out["timeline_note"] = "This session has no timeline file. A version of ubloxide before the session timeline made it.".into();
+                out["timeline_note"] = "This session has no timeline file. A version of Eldir before the session timeline made it.".into();
             }
         }
         return Ok(out);

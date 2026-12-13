@@ -3,7 +3,7 @@
 //!
 //! - The app starts the link of `gnss-mcp` and writes the agent file, so
 //!   that a tool call can read the open receivers.
-//! - `ubloxide mcp` is the command that an agent starts. It opens no
+//! - `eldir mcp` is the command that an agent starts. It opens no
 //!   window: it speaks MCP on stdin and stdout and sends each tool call to
 //!   the app that wrote the agent file.
 //! - An action of an agent, such as a restart, goes from the link thread
@@ -34,20 +34,20 @@ use crate::settings;
 pub const COMMAND: &str = "mcp";
 
 /// The name of the server in the config of an agent.
-const SERVER_NAME: &str = "ubloxide";
+const SERVER_NAME: &str = "eldir";
 
 fn file_path() -> Option<PathBuf> {
     Some(settings::folder()?.join(agent_file::FILE_NAME))
 }
 
 /// The agent file of a measurement run. It is in the temp folder, so that
-/// `ubloxide mcp` still finds the app that the user runs.
+/// `eldir mcp` still finds the app that the user runs.
 fn measurement_file_path() -> PathBuf {
-    let name = format!("ubloxide-measurement-{}-agent.json", std::process::id());
+    let name = format!("eldir-measurement-{}-agent.json", std::process::id());
     std::env::temp_dir().join(name)
 }
 
-/// Runs `ubloxide mcp` until the agent closes stdin. It reads the agent
+/// Runs `eldir mcp` until the agent closes stdin. It reads the agent
 /// file for each call, so it finds an app that started after it, and it
 /// tells that app which agent is connected.
 pub fn serve_stdio() -> io::Result<()> {
@@ -56,7 +56,7 @@ pub fn serve_stdio() -> io::Result<()> {
         Some(path) => stdio::serve(input, output, Client::new(path)),
         None => stdio::serve(input, output, |_: &str, _: &Value| {
             Err(Error::Failed(
-                "ubloxide mcp cannot find the config folder of the user, so it cannot find the app. Start it as the user who runs ubloxide.".to_owned(),
+                "eldir mcp cannot find the config folder of the user, so it cannot find the app. Start it as the user who runs Eldir.".to_owned(),
             ))
         }),
     }
@@ -446,50 +446,50 @@ mod tests {
 
     #[test]
     fn the_setup_lines_start_this_program_with_mcp() {
-        let lines = setups_for(Path::new("/opt/ubloxide/ubloxide"), false);
+        let lines = setups_for(Path::new("/opt/eldir/eldir"), false);
         assert_eq!(
             lines[0],
             (
                 "Amp",
-                "amp mcp add ubloxide -- /opt/ubloxide/ubloxide mcp".to_owned()
+                "amp mcp add eldir -- /opt/eldir/eldir mcp".to_owned()
             )
         );
         assert_eq!(
             lines[1].1,
-            "claude mcp add --scope user ubloxide -- /opt/ubloxide/ubloxide mcp"
+            "claude mcp add --scope user eldir -- /opt/eldir/eldir mcp"
         );
         let config: Value = serde_json::from_str(&lines[2].1).unwrap();
         assert_eq!(
             config,
-            json!({"mcpServers": {"ubloxide": {
-                "command": "/opt/ubloxide/ubloxide", "args": ["mcp"]
+            json!({"mcpServers": {"eldir": {
+                "command": "/opt/eldir/eldir", "args": ["mcp"]
             }}})
         );
     }
 
     #[test]
     fn a_path_that_a_shell_splits_is_one_quoted_word() {
-        let windows = setups_for(Path::new(r"C:\Program Files\ubloxide\ubloxide.exe"), true);
+        let windows = setups_for(Path::new(r"C:\Program Files\eldir\eldir.exe"), true);
         assert_eq!(
             windows[0].1,
-            r#"amp mcp add ubloxide -- "C:\Program Files\ubloxide\ubloxide.exe" mcp"#
+            r#"amp mcp add eldir -- "C:\Program Files\eldir\eldir.exe" mcp"#
         );
         // JSON has its own escapes and no shell quotes.
         let config: Value = serde_json::from_str(&windows[2].1).unwrap();
         assert_eq!(
-            config["mcpServers"]["ubloxide"]["command"],
-            r"C:\Program Files\ubloxide\ubloxide.exe"
+            config["mcpServers"]["eldir"]["command"],
+            r"C:\Program Files\eldir\eldir.exe"
         );
 
-        let unix = setups_for(Path::new("/home/o'neil/my apps/ubloxide"), false);
+        let unix = setups_for(Path::new("/home/o'neil/my apps/eldir"), false);
         assert_eq!(
             unix[0].1,
-            r"amp mcp add ubloxide -- '/home/o'\''neil/my apps/ubloxide' mcp"
+            r"amp mcp add eldir -- '/home/o'\''neil/my apps/eldir' mcp"
         );
-        let plain = setups_for(Path::new(r"C:\Users\betty\ubloxide.exe"), true);
+        let plain = setups_for(Path::new(r"C:\Users\betty\eldir.exe"), true);
         assert_eq!(
             plain[0].1,
-            r"amp mcp add ubloxide -- C:\Users\betty\ubloxide.exe mcp"
+            r"amp mcp add eldir -- C:\Users\betty\eldir.exe mcp"
         );
     }
 }

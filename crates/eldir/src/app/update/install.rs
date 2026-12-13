@@ -2,10 +2,10 @@
 //! new version where the running one is. The running app keeps its old
 //! files open, so it goes on until the user restarts it.
 //!
-//! - macOS mounts the `.dmg`, copies `ubloxide.app` next to the running app,
+//! - macOS mounts the `.dmg`, copies `Eldir.app` next to the running app,
 //!   and swaps the two folders.
-//! - Windows takes `ubloxide.exe` from the `.zip`, and Linux takes
-//!   `bin/ubloxide` from the `.tar.gz`. `self-replace` puts it in place of
+//! - Windows takes `eldir.exe` from the `.zip`, and Linux takes
+//!   `bin/eldir` from the `.tar.gz`. `self-replace` puts it in place of
 //!   the running exe. Windows does not let a running exe be overwritten, but
 //!   it lets one be renamed, and `self-replace` does that.
 //!
@@ -49,7 +49,7 @@ pub fn install(package: &Package, progress: &Sender<Step>) -> Result<Installed, 
     // no other user can change the package after its check. It goes away
     // when this function returns.
     let dir = tempfile::Builder::new()
-        .prefix("ubloxide-update-")
+        .prefix("eldir-update-")
         .tempdir()
         .map_err(|err| format!("Could not make a temporary folder: {err}."))?;
     let file = download(package, dir.path(), progress)?;
@@ -98,7 +98,7 @@ fn download(package: &Package, dir: &Path, progress: &Sender<Step>) -> Result<Pa
 
     if !hex(&hash.finalize()).eq_ignore_ascii_case(package.sha256.trim()) {
         return Err(
-            "The download does not match the SHA-256 checksum of the release, so ubloxide did \
+            "The download does not match the SHA-256 checksum of the release, so Eldir did \
              not install it."
                 .into(),
         );
@@ -142,30 +142,30 @@ pub fn relaunch(installed: &Installed) -> Result<(), String> {
         .stdin(Stdio::null())
         .spawn()
         .map(drop)
-        .map_err(|err| format!("Could not start the new version: {err}. Open ubloxide again."))
+        .map_err(|err| format!("Could not start the new version: {err}. Open Eldir again."))
 }
 
 /// Fails when this folder does not let the app change it.
 fn check_writable(dir: &Path) -> Result<(), String> {
-    let probe = dir.join(".ubloxide-update-check");
+    let probe = dir.join(".eldir-update-check");
     match File::create_new(&probe) {
         Ok(_) => {
             let _ = fs::remove_file(&probe);
             Ok(())
         }
         Err(err) if err.kind() == io::ErrorKind::ReadOnlyFilesystem => Err(format!(
-            "ubloxide runs from a read-only disk ({}), such as its disk image. Move it to \
+            "Eldir runs from a read-only disk ({}), such as its disk image. Move it to \
              Applications or another folder of yours, open it from there, and try again.",
             dir.display()
         )),
         Err(err) => Err(format!(
-            "ubloxide cannot change {}: {err}. Download the update in the browser.",
+            "Eldir cannot change {}: {err}. Download the update in the browser.",
             dir.display()
         )),
     }
 }
 
-/// The app folder `ubloxide.app` that holds the running exe.
+/// The app folder `Eldir.app` that holds the running exe.
 #[cfg(target_os = "macos")]
 fn target() -> Result<PathBuf, String> {
     // The path can be a symbolic link. The swap must change the real app.
@@ -176,12 +176,12 @@ fn target() -> Result<PathBuf, String> {
         .ancestors()
         .nth(3)
         .filter(|app| app.extension().is_some_and(|ext| ext == "app"))
-        .ok_or("This copy of ubloxide is not in an app folder, so it cannot update itself.")?;
+        .ok_or("This copy of Eldir is not in an app folder, so it cannot update itself.")?;
     // macOS runs an app that was never moved from the folder of its
     // download from a random read-only copy ("App Translocation").
     if app.to_string_lossy().contains("/AppTranslocation/") {
         return Err(
-            "macOS runs this copy of ubloxide from a temporary place. Drag ubloxide \
+            "macOS runs this copy of Eldir from a temporary place. Drag Eldir \
                     to Applications, open it from there, and try again."
                 .into(),
         );
@@ -210,8 +210,8 @@ fn put_in_place(dmg: &Path, dir: &Path, app: &Path) -> Result<(), String> {
     // Names of this process only, so that an old folder that could not be
     // removed, or a second copy of the app, does not block the swap.
     let pid = std::process::id();
-    let new = parent.join(format!(".ubloxide-update-{pid}.app"));
-    let old = parent.join(format!(".ubloxide-old-{pid}.app"));
+    let new = parent.join(format!(".eldir-update-{pid}.app"));
+    let old = parent.join(format!(".eldir-old-{pid}.app"));
     let mount = dir.join("mount");
     run(Command::new("hdiutil")
         .args([
@@ -226,9 +226,7 @@ fn put_in_place(dmg: &Path, dir: &Path, app: &Path) -> Result<(), String> {
     .map_err(|err| failed(&err))?;
     let _ = fs::remove_dir_all(&new);
     // ditto keeps the code signature and the file modes of the bundle.
-    let copied = run(Command::new("ditto")
-        .arg(mount.join("ubloxide.app"))
-        .arg(&new));
+    let copied = run(Command::new("ditto").arg(mount.join("Eldir.app")).arg(&new));
     let _ = run(Command::new("hdiutil")
         .arg("detach")
         .arg(&mount)
@@ -241,7 +239,7 @@ fn put_in_place(dmg: &Path, dir: &Path, app: &Path) -> Result<(), String> {
         // App Management (macOS 13 and later) can stop an app with no
         // Developer ID from changing an app folder, its own included.
         return Err(if err.kind() == io::ErrorKind::PermissionDenied {
-            "macOS did not let ubloxide replace itself. Turn on ubloxide in System Settings > \
+            "macOS did not let Eldir replace itself. Turn on Eldir in System Settings > \
              Privacy & Security > App Management, then try again."
                 .into()
         } else {
@@ -283,7 +281,7 @@ fn put_in_place(package: &Path, dir: &Path, exe: &Path) -> Result<(), String> {
     })
 }
 
-/// Takes `ubloxide.exe` out of the `.zip`.
+/// Takes `eldir.exe` out of the `.zip`.
 #[cfg(windows)]
 fn unpack(package: &Path, dir: &Path) -> io::Result<PathBuf> {
     let mut zip = zip::ZipArchive::new(File::open(package)?)?;
@@ -291,29 +289,29 @@ fn unpack(package: &Path, dir: &Path) -> io::Result<PathBuf> {
         let mut file = zip.by_index(index)?;
         if file
             .enclosed_name()
-            .is_some_and(|name| name.file_name().is_some_and(|name| name == "ubloxide.exe"))
+            .is_some_and(|name| name.file_name().is_some_and(|name| name == "eldir.exe"))
         {
-            let path = dir.join("ubloxide.exe");
+            let path = dir.join("eldir.exe");
             io::copy(&mut file, &mut File::create(&path)?)?;
             return Ok(path);
         }
     }
-    Err(io::Error::other("the package has no ubloxide.exe"))
+    Err(io::Error::other("the package has no eldir.exe"))
 }
 
-/// Takes `bin/ubloxide` out of the `.tar.gz`.
+/// Takes `bin/eldir` out of the `.tar.gz`.
 #[cfg(target_os = "linux")]
 fn unpack(package: &Path, dir: &Path) -> io::Result<PathBuf> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(File::open(package)?));
     for entry in archive.entries()? {
         let mut entry = entry?;
-        if entry.path()?.ends_with("bin/ubloxide") {
-            let path = dir.join("ubloxide");
+        if entry.path()?.ends_with("bin/eldir") {
+            let path = dir.join("eldir");
             entry.unpack(&path)?;
             return Ok(path);
         }
     }
-    Err(io::Error::other("the package has no bin/ubloxide"))
+    Err(io::Error::other("the package has no bin/eldir"))
 }
 
 #[cfg(test)]
@@ -327,7 +325,7 @@ mod tests {
     /// Serves `body` to one request and returns its URL.
     fn serve_once(body: &'static [u8]) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/ubloxide-pkg.zip", listener.local_addr().unwrap());
+        let url = format!("http://{}/eldir-pkg.zip", listener.local_addr().unwrap());
         thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut request = [0; 1024];
@@ -341,8 +339,7 @@ mod tests {
 
     #[test]
     fn keeps_a_download_only_when_its_sha256_matches() {
-        let dir =
-            std::env::temp_dir().join(format!("ubloxide-download-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("eldir-download-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // The SHA-256 of "abc", from FIPS 180-2.
         let abc = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";

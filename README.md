@@ -1,6 +1,6 @@
-# ubloxide
+# Eldir
 
-![ubloxide: an oil-painted GNSS antenna on a sunlit meadow beneath orbiting satellites](docs/design/banner.png)
+![Eldir: an oil-painted GNSS antenna on a sunlit meadow beneath orbiting satellites](docs/design/banner.png)
 
 A GNSS viewer and UBX recorder for u-blox ZED-F9P and ZED-F9K receivers. It
 shows live signal, PVT, and jamming and spoofing state, with one tab per
@@ -9,17 +9,14 @@ receiver. It is written in Rust with
 [gpui-component](https://longbridge.github.io/gpui-component/), and runs on
 macOS, Linux, and Windows.
 
-## Why "ubloxide"
+## The name
 
-One word, two jokes:
+Say it *EL-deer*, /ˈɛl.dir/:
 
-- **u-blox + oxide.** Rust is iron oxide, and Rust people like to "oxidize"
-  old tools. This is the u-blox workbench, oxidized.
-- **u-blox IDE.** u-center is the place where you talk to a u-blox receiver.
-  ubloxide wants to be that place too, but light, fast, and on every OS.
-
-Say it */juːˈblɒksaɪd/*, *you-BLOCK-side*. And yes, blocking things is on topic.
-The app is here to see who tries to block (jam) or fake (spoof) your signal.
+- **EL** has the stress and a short *e*, as in *elf*.
+- **dir** sounds as *deer*, not as *der*. In Elvish, *i* is always *ee*.
+- **r** is lightly rolled or tapped, as in Tolkien's Elvish, or soft, as in
+  everyday English.
 
 The brand artwork lives in [`docs/design`](docs/design): an impasto oil-painted
 GNSS field scene — a survey antenna dome on a tripod, a field receiver on a
@@ -32,7 +29,7 @@ and `app-icon-light.png`). The classic pixel-art icon set is kept in
 
 Our team researches how to protect GNSS signals and data. For F9 receivers,
 the only u-blox tool is classic u-center. It runs only on Windows and needs one
-window per receiver. u-center 2 does not support F9. ubloxide records and
+window per receiver. u-center 2 does not support F9. Eldir records and
 monitors 3 to 4 receivers in one window, on any desktop OS.
 
 ## Status
@@ -62,7 +59,7 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
   timeline.
 - **One tab per receiver,** with a bar that shows the fix, RTK, jamming,
   spoofing, and recording state of every receiver.
-- **An agent can inspect and operate the receivers.** `ubloxide mcp` is an
+- **An agent can inspect and operate the receivers.** `eldir mcp` is an
   MCP server for agents such as Amp and Claude Code. See "Agents" below.
 
 ## Agents
@@ -71,13 +68,13 @@ An agent can read the receivers that are open in the app: live receivers
 and replays. It reads what the views show. When you allow it, an agent can
 also connect receivers, turn on their messages, record, and restart them.
 
-1. Start ubloxide.
+1. Start Eldir.
 2. Open Settings. The Agents section has one line for Amp and one for
    Claude Code. Copy the line of your agent and run it in a terminal one
    time. It looks like this, with the path of the app on your computer:
 
    ```sh
-   amp mcp add ubloxide -- /path/to/ubloxide mcp
+   amp mcp add eldir -- /path/to/eldir mcp
    ```
 
    For another agent, copy the JSON and put it in the MCP config of the
@@ -128,7 +125,7 @@ the number of agents with their names in the tooltip. The name is what the
 agent says about itself. An agent that started before the app shows with
 its next request.
 
-The agent starts `ubloxide mcp`, which opens no window. This command talks
+The agent starts `eldir mcp`, which opens no window. This command talks
 to the running app on `127.0.0.1` with a token that the app writes to
 `agent.json` in its config folder, where only you can read it. No other
 computer can connect, and a web page cannot call the link. The switch in
@@ -139,7 +136,7 @@ CPU.
 
 | Path | What it holds |
 |---|---|
-| `crates/ubloxide` | The app. GPUI code lives only here: the window, one tab for each receiver, the panels, and the `--bench` mode. |
+| `crates/eldir` | The app. GPUI code lives only here: the window, one tab for each receiver, the panels, and the `--bench` mode. |
 | `crates/gnss-core` | The framer (UBX, NMEA, RTCM), the message decoders, the stores of each feature, and the replay index. No IO and no UI code, so `cargo test` runs without a window. |
 | `crates/gnss-link` | The sources (serial, TCP, file replay), the recorder, and the thread of each receiver. No UI code. |
 | `crates/gnss-mcp` | The tools of an agent, the MCP server on stdin and stdout, and the local link that carries a tool call to the app. No UI code. |
@@ -160,9 +157,9 @@ the one `gpui-kit` version and fix any API breaks. GPUI is pre-1.0.
 first `cargo` command.
 
 ```sh
-cargo run -p ubloxide
-cargo run -p ubloxide -- testdata/run1/*.ubx --speed 10 --loop
-cargo run -p ubloxide -- --help
+cargo run -p eldir
+cargo run -p eldir -- testdata/run1/*.ubx --speed 10 --loop
+cargo run -p eldir -- --help
 cargo test --workspace
 ```
 
@@ -189,7 +186,7 @@ Platform needs:
 
 ## Download and release
 
-The [Releases](https://github.com/betty2310/ubloxide/releases) page has a
+The [Releases](https://github.com/betty2310/eldir/releases) page has a
 `.dmg` for macOS (Apple Silicon and Intel), a `.zip` for Windows, and a
 `.tar.gz` for Linux, with install steps. A version tag such as `v0.2.0`
 builds and publishes them; `docs/RELEASE.md` says how.

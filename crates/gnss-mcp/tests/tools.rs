@@ -38,7 +38,7 @@ struct App {
 
 impl App {
     fn new(test: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("ubloxide-mcp-{test}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("eldir-mcp-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let roster = Roster::default();
         let context = Context {
@@ -643,7 +643,7 @@ fn lists_the_sessions_on_disk_and_the_timeline_of_one() {
     let empty = app.ok("recordings", json!({}));
     assert_eq!(empty["sessions"], json!([]));
     assert!(empty["note"].as_str().is_some());
-    let none_open = "No receiver is open in ubloxide.";
+    let none_open = "No receiver is open in Eldir.";
     assert!(
         app.ok("list_receivers", json!({}))["note"]
             .as_str()
@@ -888,7 +888,7 @@ fn the_link_answers_only_a_connection_that_starts_with_the_token() {
 fn each_listed_tool_can_be_called_and_says_what_it_is_for() {
     let context = Context {
         roster: Roster::default(),
-        record_root: std::env::temp_dir().join("ubloxide-mcp-no-such-folder"),
+        record_root: std::env::temp_dir().join("eldir-mcp-no-such-folder"),
         actions: None,
     };
     let names: Vec<&str> = definitions()

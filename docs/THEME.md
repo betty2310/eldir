@@ -10,7 +10,7 @@ you pick a theme of the mode that the window does not show, the mode changes
 to it.
 
 Each theme is one entry in `theme/themes.json`: gpui-component's colors under
-`colors` and the app colors under `ubloxide`. The colors come from the
+`colors` and the app colors under `eldir`. The colors come from the
 palette that each theme publishes. A test keeps each theme readable: text
 needs a contrast of 4.5:1 on the panel background and 4:1 on the sidebar,
 the title bar, and raised surfaces. The states, the constellations, the chart
@@ -142,7 +142,7 @@ add a `PanelId` and its `group()` in `panels/mod.rs`.
 ## Colors
 
 Read the colors of gpui-component's theme with `cx.theme()`. Read the colors
-that only ubloxide needs with `theme::palette(cx)`.
+that only Eldir needs with `theme::palette(cx)`.
 
 | For | Use |
 |---|---|

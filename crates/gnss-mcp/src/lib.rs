@@ -3,10 +3,10 @@
 //! Owner: the agent slice.
 //!
 //! ```text
-//! agent  <- MCP on stdio ->  `ubloxide mcp`  <- one JSON line ->  the app
-//!                                              on 127.0.0.1      link thread
-//!                                                                  -> tools
-//!                                                                  -> Roster
+//! agent  <- MCP on stdio ->  `eldir mcp`  <- one JSON line ->  the app
+//!                                           on 127.0.0.1      link thread
+//!                                                               -> tools
+//!                                                               -> Roster
 //! ```
 //!
 //! - [`tools`] holds the tools: their names, the descriptions the agent
@@ -18,7 +18,7 @@
 //!   starts one thread that listens on this computer only.
 //! - [`presence`] is who the agents are that stay connected, so that the
 //!   app can show them.
-//! - [`stdio`] speaks MCP to the agent, for the command `ubloxide mcp`.
+//! - [`stdio`] speaks MCP to the agent, for the command `eldir mcp`.
 //! - [`agent_file`] is how the command finds the app: the app writes its
 //!   port and its token to a file that only the user can read.
 //!

@@ -1,0 +1,6 @@
+// GPUI loads icon resource 1 for the window and the taskbar. Explorer shows
+// the same icon for the exe. crates/eldir/build.rs compiles this file.
+1 ICON "eldir.ico"
+// The light icon of Settings. crates/eldir/src/app/app_icon.rs gives it
+// to the window while the app runs.
+2 ICON "eldir-light.ico"

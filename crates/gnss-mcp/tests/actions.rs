@@ -53,7 +53,7 @@ impl Bench {
         Self {
             context: Context {
                 roster: Roster::default(),
-                record_root: std::env::temp_dir().join("ubloxide-mcp-actions-none"),
+                record_root: std::env::temp_dir().join("eldir-mcp-actions-none"),
                 actions: actions_on.then_some(host),
             },
             app,

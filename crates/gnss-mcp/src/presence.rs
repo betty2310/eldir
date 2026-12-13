@@ -1,6 +1,6 @@
 //! Which agents are connected to the app now.
 //!
-//! An agent starts `ubloxide mcp` and keeps it while the agent runs. The
+//! An agent starts `eldir mcp` and keeps it while the agent runs. The
 //! command tells the app who the agent is and holds one connection of the
 //! link open ([`crate::link::Session`]). The app reports the agent as
 //! connected until that connection closes, so it needs no timer to know

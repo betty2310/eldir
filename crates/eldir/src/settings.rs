@@ -2,7 +2,7 @@
 //! the font, the app icon, the layout of the panes, the sidebar choices, and
 //! the update choices, and the agent choices. They are in `settings.json` in
 //! the config folder of the system, such as
-//! `~/Library/Application Support/ubloxide` on macOS.
+//! `~/Library/Application Support/eldir` on macOS.
 
 use std::path::PathBuf;
 
@@ -285,7 +285,7 @@ fn path() -> Option<PathBuf> {
 }
 
 /// The config folder of the app. `settings.json` is in it, and the file
-/// that tells `ubloxide mcp` where the running app listens.
+/// that tells `eldir mcp` where the running app listens.
 pub fn folder() -> Option<PathBuf> {
     let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let folder = if cfg!(target_os = "macos") {
@@ -295,7 +295,7 @@ pub fn folder() -> Option<PathBuf> {
     } else {
         var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
     };
-    Some(folder.join("ubloxide"))
+    Some(folder.join("eldir"))
 }
 
 #[cfg(test)]

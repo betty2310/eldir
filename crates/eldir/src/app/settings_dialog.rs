@@ -219,7 +219,7 @@ fn icon_choices(icons: &[Arc<Image>; 2], current: AppIcon, cx: &App) -> Div {
 }
 
 /// The switch of the agent link, and what the user gives to an agent so
-/// that it starts `ubloxide mcp`.
+/// that it starts `eldir mcp`.
 fn agents(status: &agent::Status, setups: &[(&'static str, String)], cx: &App) -> Div {
     let theme = cx.theme();
     let problem = match status {
@@ -263,7 +263,7 @@ fn agents(status: &agent::Status, setups: &[(&'static str, String)], cx: &App) -
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("Only agents on this computer can connect. To add ubloxide to an agent, run the line of the agent in a terminal. For another agent, put the JSON in its MCP config."),
+                .child("Only agents on this computer can connect. To add Eldir to an agent, run the line of the agent in a terminal. For another agent, put the JSON in its MCP config."),
         )
         .children(lines)
         .child(agent_actions(agent::action_mode(cx), cx))

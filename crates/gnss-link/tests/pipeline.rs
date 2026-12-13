@@ -66,7 +66,7 @@ fn nav_pvt_count(snapshot: &Snapshot) -> u64 {
 }
 
 fn temp_dir(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ubloxide-{test}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("eldir-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }

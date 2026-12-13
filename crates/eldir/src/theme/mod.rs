@@ -4,7 +4,7 @@
 //!
 //! Each theme in `themes.json` has the colors of gpui-component's theme, so
 //! buttons, tabs, menus, lists, and tables follow it by themselves, and the
-//! app colors under `ubloxide`. Read the first with `cx.theme()` and the app
+//! app colors under `eldir`. Read the first with `cx.theme()` and the app
 //! colors with [`palette`]. `docs/THEME.md` says which color to use for what.
 
 use std::borrow::Cow;
@@ -92,7 +92,7 @@ impl Palette {
         }
     }
 
-    /// Reads the `ubloxide` colors of a theme in `themes.json`.
+    /// Reads the `eldir` colors of a theme in `themes.json`.
     fn from_json(colors: &Value) -> Result<Self, String> {
         let color = |value: &Value| -> Result<Hsla, String> {
             let text = value.as_str().ok_or("a color is not text")?;
@@ -147,7 +147,7 @@ impl Themes {
                 config: Rc::new(
                     serde_json::from_value(theme.clone()).map_err(|e| error(e.to_string()))?,
                 ),
-                palette: Palette::from_json(&theme["ubloxide"]).map_err(error)?,
+                palette: Palette::from_json(&theme["eldir"]).map_err(error)?,
             })
         });
         Ok(Self(entries.collect::<Result<_, String>>()?))
@@ -370,7 +370,7 @@ mod tests {
                 );
             }
             assert_ne!(color("warning.background"), color("danger.background"));
-            let app = &theme["ubloxide"];
+            let app = &theme["eldir"];
             let marks = app
                 .as_object()
                 .unwrap()

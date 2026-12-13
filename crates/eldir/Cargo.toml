@@ -1,5 +1,5 @@
 [package]
-name = "ubloxide"
+name = "eldir"
 description = "GNSS viewer and UBX recorder for u-blox ZED-F9P and ZED-F9K receivers"
 version.workspace = true
 edition.workspace = true
