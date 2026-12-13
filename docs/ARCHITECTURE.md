@@ -11,6 +11,7 @@ the same time.
 |---|---|---|
 | `crates/gnss-core` | Framer, message decoders, the stores of each feature, replay index. No IO, no UI. | nothing |
 | `crates/gnss-link` | Sources (serial, TCP, file replay), recorder, the receiver thread, dialogues with a receiver. No UI. | `gnss-core`, `serialport` |
+| `crates/gnss-mcp` | The tools an agent calls to inspect the open receivers, and the local link that carries a call to the app. No UI. | `gnss-core`, `gnss-link`, `serde_json` |
 | `crates/ubloxide` | The app. All GPUI code: window, sidebar, panes and tabs, panels, theme, and the `--bench` mode. | both, `gpui-kit` |
 | `xtask` | `cargo xtask proof`: measures the app and captures each panel. | `serde_json` |
 
@@ -74,6 +75,28 @@ The UI never gets one event for each message.
 The cost for the UI is fixed: at most 20 updates per second for each
 receiver, at any message rate.
 
+## How an agent reads a receiver
+
+An agent reads the state that the UI reads, and nobody works for it.
+
+1. The workspace keeps a `Roster`: the open receivers, each with a reader
+   of its newest snapshot (`gnss-link/src/roster.rs`).
+2. A tool takes the newest snapshot of a receiver, which copies one
+   pointer, and makes its JSON result on the thread of the call
+   (`gnss-mcp/src/tools/`). It sends nothing to a receiver. The receiver
+   threads and the UI thread do no work for it.
+3. The link listens on `127.0.0.1` only, on a port that the system chooses
+   (`gnss-mcp/src/link.rs`). A call is one line of JSON and its answer is
+   one line. A connection must send the token of the app first; for any
+   other first line the link closes it and sends nothing. The link is not
+   HTTP, so a web page cannot call it. Its threads sleep in the system
+   until a connection comes, so it costs no CPU while no agent calls.
+
+A tool result is compact JSON. A name ends with its unit, `age_s` is the
+time since the newest data, and a long list is `columns` and `rows` with a
+count of what it left out. The text of each tool in `tools/mod.rs` is what
+the agent reads to choose a tool, so change it with the same care as code.
+
 ## How to add to a feature
 
 | To do this | Change this |
@@ -83,6 +106,7 @@ receiver, at any message rate.
 | Show it | The panel in `ubloxide/src/panels/`. Read `receiver.read(cx).snapshot()` in `render`. Take colors, fonts, and widgets from the theme as `docs/THEME.md` says. |
 | Talk to the receiver | A `LinkTask` in `gnss-link/src/tasks/`. |
 | Add a source | A file in `gnss-link/src/source/` that implements `ByteSource`. |
+| Let an agent read it | The tool for it in `gnss-mcp/src/tools/`, or a new tool: its definition and its line in `call` in `tools/mod.rs`, and a test in `gnss-mcp/tests/tools.rs` with values from a separate decoder. |
 
 Each MVP message already has a decoder file, a `Message` variant, and a
 store. The shared files below then need no change.
@@ -117,6 +141,7 @@ Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
 | 12. Raw measurements | `core/msg/rxm_rawx.rs`, `core/state/raw.rs`, `app/panels/raw.rs` | nothing |
 | 13. Update | `app/app/update.rs`, `app/app/update/`, the "Write latest.json" step of `.github/workflows/release.yml` | nothing |
 | 14. Reset | `link/tasks/reset.rs`, `app/app/reset.rs`, `app/panels/runs.rs` | slice 2, to turn the messages on again after a restart |
+| 15. Agent | `link/roster.rs`, all of `gnss-mcp/` | nothing. Each tool reads the stores of the other slices. |
 
 ## Proof
 
