@@ -102,7 +102,11 @@ The window is laid out as in Zed:
   and the receivers off screen that have a problem.
 - **Empty state** (`app/empty_state.rs`): the start page and empty panes show
   the daylight meadow in light mode and the moonlit meadow in dark mode.
-  A translucent background keeps the text readable as the window changes size.
+  An empty pane has a centered note on a translucent background. The start
+  page has the help text on a strip of torn paper and, below it, split
+  buttons with a note after a line. They are left-aligned and start right of
+  the tripod in the paintings. Their paper and ink colors go with the
+  paintings, not the theme.
 
 Compare, Split, and drag and drop keep the views you place. The app saves
 the panes and their kept tabs in `settings.json` (`app/layout.rs`). It skips
