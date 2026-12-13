@@ -100,9 +100,9 @@ The window is laid out as in Zed:
 - **Status bar** (`app/status_bar.rs`): the name, the link when it is not
   open, the fix, the satellites used, hAcc, and UTC of the receiver on screen,
   and the receivers off screen that have a problem.
-- **Empty state** (`app/empty_state.rs`): a pixel scene of satellites, orbits,
-  a receiver, and Earth, drawn in the theme colors behind a note and its
-  actions. Use `empty_state::render` when a whole view has nothing to show.
+- **Empty state** (`app/empty_state.rs`): the start page and empty panes show
+  the daylight meadow in light mode and the moonlit meadow in dark mode.
+  A translucent background keeps the text readable as the window changes size.
 
 Compare, Split, and drag and drop keep the views you place. The app saves
 the panes and their kept tabs in `settings.json` (`app/layout.rs`). It skips

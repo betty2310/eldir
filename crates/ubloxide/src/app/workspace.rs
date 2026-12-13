@@ -1224,6 +1224,8 @@ impl Render for Workspace {
             Some(body) => body,
             None => {
                 let actions = h_flex()
+                    .flex_wrap()
+                    .justify_center()
                     .gap_2()
                     .child(
                         Button::new("connect")
@@ -1240,8 +1242,8 @@ impl Render for Workspace {
                             .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
                     );
                 div().flex_1().min_h_0().child(empty_state::render(
-                    "No receiver yet",
-                    "Plug in a ZED-F9P or ZED-F9K by USB, or open a .ubx recording.",
+                    "View GNSS data",
+                    "Use a live receiver or replay a .ubx file.",
                     actions,
                     cx,
                 ))
