@@ -1,6 +1,5 @@
-//! The start page and empty panes show the same meadow. An empty pane has a
-//! small centered note. The start page has a line of text on a torn paper
-//! strip and split buttons.
+//! The start page shows the meadow, with a line of text on a torn paper
+//! strip and split buttons. An empty pane has only a short centered note.
 
 use std::sync::{Arc, LazyLock};
 
@@ -30,33 +29,29 @@ const INK: u32 = 0x1b1a17;
 /// tripod of the paintings ends there, and the text must not cover it.
 const TEXT_LEFT: f32 = 0.24;
 
-pub fn render(
-    title: impl Into<SharedString>,
-    text: impl Into<SharedString>,
-    actions: impl IntoElement,
-    cx: &App,
-) -> Div {
+/// An empty pane: the theme background with a short centered note.
+pub fn render(title: impl Into<SharedString>, text: impl Into<SharedString>, cx: &App) -> Div {
     let theme = cx.theme();
-    meadow(cx).items_center().justify_center().child(
-        v_flex()
-            .max_w(relative(0.95))
-            .items_center()
-            .text_center()
-            .text_color(theme.foreground)
-            .bg(theme.background.opacity(0.82))
-            .rounded_xl()
-            .px_4()
-            .py_5()
-            .gap_2()
-            .child(
-                div()
-                    .text_2xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title.into()),
-            )
-            .child(div().text_sm().child(text.into()))
-            .child(div().pt_2().child(actions)),
-    )
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap_1()
+        .px_6()
+        .text_center()
+        .bg(theme.background)
+        .child(
+            div()
+                .text_color(theme.foreground)
+                .font_weight(FontWeight::MEDIUM)
+                .child(title.into()),
+        )
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.muted_foreground)
+                .child(text.into()),
+        )
 }
 
 /// The page that shows when no receiver is open.

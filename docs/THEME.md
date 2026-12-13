@@ -101,13 +101,13 @@ The window is laid out as in Zed:
 - **Status bar** (`app/status_bar.rs`): the name, the link when it is not
   open, the fix, the satellites used, hAcc, and UTC of the receiver on screen,
   and the receivers off screen that have a problem.
-- **Empty state** (`app/empty_state.rs`): the start page and empty panes show
-  the daylight meadow in light mode and the moonlit meadow in dark mode.
-  An empty pane has a centered note on a translucent background. The start
-  page has the help text on a strip of torn paper and, below it, split
-  buttons with a note after a line. They are left-aligned and start right of
-  the tripod in the paintings. Their paper and ink colors go with the
-  paintings, not the theme.
+- **Empty state** (`app/empty_state.rs`): when no receiver is open, the start
+  page shows the daylight meadow in light mode and the moonlit meadow in
+  dark mode. It has the help text on a strip of torn paper and, below it,
+  split buttons with a note after a line. They are left-aligned and start
+  right of the tripod in the paintings. Their paper and ink colors go with
+  the paintings, not the theme. A pane without tabs has only a centered note
+  on the theme background. When it is the only pane, it also has no tab bar.
 
 Compare, Split, and drag and drop keep the views you place. The app saves
 the panes and their kept tabs in `settings.json` (`app/layout.rs`). It skips
