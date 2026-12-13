@@ -1,0 +1,379 @@
+//! The timeline of a recording session: what the user did and what
+//! followed. Owner: the recorder slice.
+//!
+//! A session folder holds `timeline.jsonl` next to the `.ubx` files: one
+//! JSON object on each line, in time order. The first line names the
+//! format. Each other line is one event of one receiver, with `rx` (the
+//! number in its file name) and `offset`, the length of its `.ubx` file
+//! when the event occurred. A script can cut a `.ubx` file into runs at the
+//! `reset` offsets, without the time index.
+//!
+//! ```text
+//! {"time":"2026-12-13T07:02:10.412Z","event":"session","format":1}
+//! {"time":"2026-12-13T07:02:10.412Z","rx":1,"offset":0,"event":"record_start","file":"rx1_usbmodem11301.ubx","model":"ZED-F9P"}
+//! {"time":"2026-12-13T07:02:41.208Z","rx":1,"offset":631904,"event":"reset","start":"cold"}
+//! {"time":"2026-12-13T07:02:59.731Z","rx":1,"offset":812455,"event":"first_fix","start":"cold","ttff_ms":17312}
+//! ```
+//!
+//! The receiver thread writes the lines of its receiver through its
+//! [`Recorder`], so the offset is exact: all bytes before it arrived before
+//! the event. Each line is one write to a file opened to append, so the
+//! lines of several receiver threads do not mix.
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gnss_core::msg::Message;
+use gnss_core::state::FrameCx;
+use gnss_core::time::StreamTime;
+
+use crate::recorder::Recorder;
+use crate::session;
+use crate::task::{TaskReport, TaskState};
+use crate::tasks::reset::ResetKind;
+
+pub const FILE_NAME: &str = "timeline.jsonl";
+
+/// The version of the line format, in the first line.
+pub const FORMAT: u32 = 1;
+
+/// The names of the message setup tasks, as `tasks::msgout` names them.
+const MESSAGES_ON_TASK: &str = "Turn on all messages";
+const MESSAGES_RESTORED_TASK: &str = "Restore output messages";
+
+/// A link that drops this soon after a reset drops because of the reset.
+/// It is the time the reset task waits for the restart.
+const RESET_DROPS_LINK: Duration = Duration::from_secs(15);
+
+/// One event of one receiver, as a line of the timeline.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Note {
+    RecordStart {
+        model: Option<String>,
+    },
+    /// The app sent CFG-RST.
+    Reset(ResetKind),
+    /// The first NAV-STATUS with a time to first fix after that reset.
+    FirstFix {
+        kind: ResetKind,
+        ttff_ms: u32,
+    },
+    ResetFailed {
+        kind: ResetKind,
+        why: String,
+    },
+    /// The link dropped, not because of a reset.
+    LinkLost {
+        why: String,
+    },
+    LinkBack,
+    MessagesOn,
+    MessagesRestored,
+    RecordStop,
+}
+
+impl Note {
+    fn event(&self) -> &'static str {
+        match self {
+            Self::RecordStart { .. } => "record_start",
+            Self::Reset(_) => "reset",
+            Self::FirstFix { .. } => "first_fix",
+            Self::ResetFailed { .. } => "reset_failed",
+            Self::LinkLost { .. } => "link_lost",
+            Self::LinkBack => "link_back",
+            Self::MessagesOn => "messages_on",
+            Self::MessagesRestored => "messages_restored",
+            Self::RecordStop => "record_stop",
+        }
+    }
+}
+
+/// The timeline of the session that a recording is part of.
+pub struct TimelineWriter {
+    file: File,
+    /// The file name of the recording, such as `rx1_usbmodem11301.ubx`.
+    recording: String,
+    rx: Option<usize>,
+}
+
+impl TimelineWriter {
+    /// Opens the timeline in the folder of `recording`, when the session
+    /// has one. A recording outside a session has no timeline.
+    pub fn open(recording: &Path) -> Option<Self> {
+        let path = recording.parent()?.join(FILE_NAME);
+        let file = OpenOptions::new().append(true).open(path).ok()?;
+        Some(Self {
+            file,
+            recording: recording.file_name()?.to_string_lossy().into_owned(),
+            rx: session::receiver_number(recording),
+        })
+    }
+
+    /// Writes one line. `offset` is the length of the `.ubx` file now.
+    pub fn write(&mut self, time: StreamTime, offset: u64, note: &Note) -> io::Result<()> {
+        let line = self.line(time, offset, note);
+        self.file.write_all(line.as_bytes())
+    }
+
+    pub fn sync(&self) -> io::Result<()> {
+        self.file.sync_data()
+    }
+
+    fn line(&self, time: StreamTime, offset: u64, note: &Note) -> String {
+        let mut line = format!(r#"{{"time":{}"#, json(&session::utc_iso(time)));
+        if let Some(rx) = self.rx {
+            line += &format!(r#","rx":{rx}"#);
+        }
+        line += &format!(r#","offset":{offset},"event":"{}""#, note.event());
+        match note {
+            Note::RecordStart { model } => {
+                line += &format!(r#","file":{}"#, json(&self.recording));
+                if let Some(model) = model {
+                    line += &format!(r#","model":{}"#, json(model));
+                }
+            }
+            Note::Reset(kind) => line += &format!(r#","start":"{}""#, kind.key()),
+            Note::FirstFix { kind, ttff_ms } => {
+                line += &format!(r#","start":"{}","ttff_ms":{ttff_ms}"#, kind.key());
+            }
+            Note::ResetFailed { kind, why } => {
+                line += &format!(r#","start":"{}","why":{}"#, kind.key(), json(why));
+            }
+            Note::LinkLost { why } => line += &format!(r#","why":{}"#, json(why)),
+            Note::LinkBack | Note::MessagesOn | Note::MessagesRestored | Note::RecordStop => {}
+        }
+        line + "}\n"
+    }
+}
+
+/// Creates the timeline of a new session in `dir`, with its first line.
+/// Fails when the file exists.
+pub fn create(dir: &Path, start: StreamTime) -> io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(FILE_NAME);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    let line = format!(
+        r#"{{"time":{},"event":"session","format":{FORMAT}}}"#,
+        json(&session::utc_iso(start))
+    );
+    file.write_all(format!("{line}\n").as_bytes())?;
+    file.sync_data()?;
+    Ok(path)
+}
+
+/// A JSON string.
+fn json(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// One restart of a receiver and what followed, as a row of the Runs view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Run {
+    /// None for a restart that the app did not send, or one in a recording
+    /// without a timeline.
+    pub kind: Option<ResetKind>,
+    /// When the app sent the reset, or when the receiver restarted.
+    pub at: StreamTime,
+    pub outcome: Outcome,
+    /// A recording ran when the app sent the reset.
+    pub recorded: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// No fix yet.
+    Acquiring,
+    /// The time to first fix, as the receiver measured it from its start.
+    FirstFix(Duration),
+    /// The next reset came before a fix.
+    NoFix,
+    Failed(String),
+}
+
+/// Follows the restarts of one receiver on its thread: it keeps the runs
+/// for the UI and writes the timeline lines through the recorder.
+#[derive(Debug, Default)]
+pub(crate) struct RunTracker {
+    /// Shared, because the state is copied 20 times per second.
+    pub runs: Arc<Vec<Run>>,
+    /// The newest task run in the reports so far.
+    seen: u64,
+    /// The newest reset: its task run and when the app sent it.
+    last_reset: Option<(u64, Instant)>,
+    /// The newest run waits for its first fix.
+    awaiting_fix: bool,
+    /// A `link_lost` line waits for its `link_back` line.
+    lost_logged: bool,
+}
+
+impl RunTracker {
+    /// Notes the tasks that started or ended since the last call. Call it
+    /// after each step that can start or end a task, so that the offset of
+    /// a reset is the length of the file when the CFG-RST went out.
+    pub fn on_tasks(&mut self, reports: &[TaskReport], recorder: Option<&mut Recorder>) {
+        let mut notes = Vec::new();
+        let mut started: Vec<&TaskReport> = reports.iter().filter(|r| r.run > self.seen).collect();
+        started.sort_by_key(|report| report.run);
+        for report in started {
+            self.seen = report.run;
+            if let Some(kind) = ResetKind::of_task(report.name) {
+                self.end_waiting_run(Outcome::NoFix);
+                self.last_reset = Some((report.run, Instant::now()));
+                self.awaiting_fix = true;
+                Arc::make_mut(&mut self.runs).push(Run {
+                    kind: Some(kind),
+                    at: crate::source::now(),
+                    outcome: Outcome::Acquiring,
+                    recorded: recorder.is_some(),
+                });
+                notes.push(Note::Reset(kind));
+            } else if report.name == MESSAGES_ON_TASK {
+                notes.push(Note::MessagesOn);
+            } else if report.name == MESSAGES_RESTORED_TASK {
+                notes.push(Note::MessagesRestored);
+            }
+        }
+        let failed = self.last_reset.and_then(|(run, _)| {
+            let report = reports.iter().find(|report| report.run == run)?;
+            match &report.state {
+                TaskState::Failed(why) => Some(why.clone()),
+                _ => None,
+            }
+        });
+        if let Some(why) = failed.filter(|_| self.awaiting_fix)
+            && let Some(kind) = self.end_waiting_run(Outcome::Failed(why.clone()))
+        {
+            notes.push(Note::ResetFailed { kind, why });
+        }
+        write(recorder, &notes);
+    }
+
+    /// Notes the first fix after a reset: the first NAV-STATUS with a time
+    /// to first fix from after the restart.
+    pub fn on_frame(&mut self, cx: &FrameCx, recorder: Option<&mut Recorder>) {
+        let (Message::NavStatus(status), Some((_, sent))) = (cx.msg, self.last_reset) else {
+            return;
+        };
+        // A NAV-STATUS from before the restart has a larger msss, as in the
+        // reset task.
+        let after_restart = u128::from(status.msss_ms) <= sent.elapsed().as_millis();
+        if !self.awaiting_fix || !after_restart || status.ttff_ms == 0 {
+            return;
+        }
+        let ttff = Duration::from_millis(status.ttff_ms.into());
+        if let Some(kind) = self.end_waiting_run(Outcome::FirstFix(ttff)) {
+            let note = Note::FirstFix {
+                kind,
+                ttff_ms: status.ttff_ms,
+            };
+            write(recorder, &[note]);
+        }
+    }
+
+    /// The link dropped. A drop soon after a reset is part of the restart
+    /// and gets no line.
+    pub fn on_link_lost(&mut self, why: &str, recorder: Option<&mut Recorder>) {
+        let restarting = self
+            .last_reset
+            .is_some_and(|(_, sent)| sent.elapsed() < RESET_DROPS_LINK);
+        if restarting || recorder.is_none() {
+            return;
+        }
+        self.lost_logged = true;
+        let note = Note::LinkLost {
+            why: why.to_owned(),
+        };
+        write(recorder, &[note]);
+    }
+
+    pub fn on_link_back(&mut self, recorder: Option<&mut Recorder>) {
+        if std::mem::take(&mut self.lost_logged) {
+            write(recorder, &[Note::LinkBack]);
+        }
+    }
+
+    /// Ends the run that waits for its first fix, and returns its kind.
+    fn end_waiting_run(&mut self, outcome: Outcome) -> Option<ResetKind> {
+        if !std::mem::take(&mut self.awaiting_fix) {
+            return None;
+        }
+        let run = Arc::make_mut(&mut self.runs).last_mut()?;
+        run.outcome = outcome;
+        run.kind
+    }
+}
+
+fn write(recorder: Option<&mut Recorder>, notes: &[Note]) {
+    if let Some(recorder) = recorder {
+        for note in notes {
+            recorder.note(note);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_each_event_as_one_json_line() {
+        let dir = std::env::temp_dir().join(format!("ubloxide-timeline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let start = StreamTime(1_797_145_330_412);
+        create(&dir, start).unwrap();
+        assert!(create(&dir, start).is_err(), "a second create overwrote it");
+
+        let mut writer = TimelineWriter::open(&dir.join("rx2_usbmodem11401.ubx")).unwrap();
+        let notes = [
+            Note::RecordStart {
+                model: Some("ZED-F9K".to_owned()),
+            },
+            Note::Reset(ResetKind::Cold),
+            Note::FirstFix {
+                kind: ResetKind::Cold,
+                ttff_ms: 24_086,
+            },
+            Note::LinkLost {
+                why: "Port \"COM3\" is gone\n".to_owned(),
+            },
+            Note::RecordStop,
+        ];
+        for (ix, note) in notes.iter().enumerate() {
+            writer
+                .write(StreamTime(start.0 + ix as i64), ix as u64 * 1000, note)
+                .unwrap();
+        }
+        let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines,
+            [
+                r#"{"time":"2026-12-13T07:02:10.412Z","event":"session","format":1}"#,
+                r#"{"time":"2026-12-13T07:02:10.412Z","rx":2,"offset":0,"event":"record_start","file":"rx2_usbmodem11401.ubx","model":"ZED-F9K"}"#,
+                r#"{"time":"2026-12-13T07:02:10.413Z","rx":2,"offset":1000,"event":"reset","start":"cold"}"#,
+                r#"{"time":"2026-12-13T07:02:10.414Z","rx":2,"offset":2000,"event":"first_fix","start":"cold","ttff_ms":24086}"#,
+                r#"{"time":"2026-12-13T07:02:10.415Z","rx":2,"offset":3000,"event":"link_lost","why":"Port \"COM3\" is gone\u000a"}"#,
+                r#"{"time":"2026-12-13T07:02:10.416Z","rx":2,"offset":4000,"event":"record_stop"}"#,
+            ]
+        );
+        assert!(TimelineWriter::open(&dir.join("elsewhere").join("rx1_a.ubx")).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

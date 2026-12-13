@@ -21,6 +21,7 @@ pub mod session;
 pub mod source;
 pub mod task;
 pub mod tasks;
+pub mod timeline;
 
 pub use receiver::{
     Command, LinkState, LinkStatus, ReceiverConfig, ReceiverHandle, RecordingStatus, Snapshot,

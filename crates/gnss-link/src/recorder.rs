@@ -13,6 +13,10 @@
 //! of the app. Each [`SYNC_INTERVAL`] and at the end, the recorder asks the
 //! operating system to put them on the disk, so they also survive a power
 //! cut, such as an empty laptop battery in the field.
+//!
+//! When the recording is part of a session with a timeline, the recorder
+//! also writes the timeline lines of its receiver, with the length of the
+//! `.ubx` file as their offset (see `crate::timeline`).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
@@ -23,6 +27,7 @@ use gnss_core::time::StreamTime;
 use gnss_core::time_index::{IndexEntry, MAGIC};
 
 use crate::source::file::side_file;
+use crate::timeline::{Note, TimelineWriter};
 
 /// The least time between two entries of the time index. A replay gives
 /// each epoch the time of the entry at or before its first byte, so two
@@ -40,8 +45,11 @@ pub struct Recorder {
     /// None after a write to the time index failed. The data file goes on:
     /// a replay without the index keeps the order, but loses the times.
     index: Option<File>,
-    /// Why the time index stopped, until the receiver thread reads it.
-    index_error: Option<String>,
+    /// None outside a session, or after a write to the timeline failed.
+    timeline: Option<TimelineWriter>,
+    /// Why the time index or the timeline stopped, until the receiver
+    /// thread reads it.
+    problem: Option<String>,
     written: u64,
     last_index_time: Option<StreamTime>,
     last_sync: Instant,
@@ -69,7 +77,8 @@ impl Recorder {
             path: path.to_owned(),
             data,
             index: Some(index),
-            index_error: None,
+            timeline: None,
+            problem: None,
             written: 0,
             last_index_time: None,
             last_sync: Instant::now(),
@@ -81,6 +90,7 @@ impl Recorder {
             let _ = fs::remove_file(&index_path);
             return Err(error);
         }
+        recorder.timeline = TimelineWriter::open(path);
         Ok(recorder)
     }
 
@@ -130,20 +140,41 @@ impl Recorder {
         if let Some(Err(error)) = self.index.as_ref().map(File::sync_data) {
             self.stop_index(&error);
         }
+        if let Some(Err(error)) = self.timeline.as_ref().map(TimelineWriter::sync) {
+            self.stop_timeline(&error);
+        }
         self.last_sync = Instant::now();
         Ok(())
     }
 
     fn stop_index(&mut self, error: &io::Error) {
         self.index = None;
-        self.index_error = Some(format!(
+        self.problem = Some(format!(
             "The time index stopped, the data recording goes on: {error}"
         ));
     }
 
-    /// Why the time index stopped, once.
-    pub fn take_index_error(&mut self) -> Option<String> {
-        self.index_error.take()
+    fn stop_timeline(&mut self, error: &io::Error) {
+        self.timeline = None;
+        self.problem = Some(format!(
+            "The session timeline stopped, the data recording goes on: {error}"
+        ));
+    }
+
+    /// Writes a line of the session timeline, now, at the current length
+    /// of the `.ubx` file. Does nothing outside a session.
+    pub fn note(&mut self, note: &Note) {
+        let Some(timeline) = &mut self.timeline else {
+            return;
+        };
+        if let Err(error) = timeline.write(crate::source::now(), self.written, note) {
+            self.stop_timeline(&error);
+        }
+    }
+
+    /// Why the time index or the timeline stopped, once.
+    pub fn take_problem(&mut self) -> Option<String> {
+        self.problem.take()
     }
 
     pub fn path(&self) -> &Path {
@@ -159,6 +190,7 @@ impl Recorder {
 impl Drop for Recorder {
     /// A stop or a closed tab puts the last bytes on the disk.
     fn drop(&mut self) {
+        self.note(&Note::RecordStop);
         let _ = self.sync();
     }
 }
@@ -236,10 +268,10 @@ mod tests {
         recorder.index = Some(OpenOptions::new().write(true).open("/dev/full").unwrap());
 
         recorder.write(b"de", StreamTime(2000)).unwrap();
-        let problem = recorder.take_index_error().unwrap();
+        let problem = recorder.take_problem().unwrap();
         assert!(problem.contains("time index stopped"), "{problem}");
         recorder.write(b"fg", StreamTime(3000)).unwrap();
-        assert_eq!(recorder.take_index_error(), None);
+        assert_eq!(recorder.take_problem(), None);
         drop(recorder);
 
         assert_eq!(fs::read(&path).unwrap(), b"VERabcdefg");

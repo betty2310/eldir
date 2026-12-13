@@ -27,6 +27,12 @@ impl Session {
         Self { dir }
     }
 
+    /// Creates the session folder and its timeline (see
+    /// [`crate::timeline`]), so that each receiver can add its lines.
+    pub fn start_timeline(&self, start: StreamTime) -> std::io::Result<PathBuf> {
+        crate::timeline::create(&self.dir, start)
+    }
+
     /// The file of receiver number `number` (from 1), such as
     /// `rx1_usbmodem11301.ubx`.
     pub fn file_for(&self, number: usize, label: &str) -> PathBuf {
@@ -51,18 +57,40 @@ pub fn default_root() -> PathBuf {
     PathBuf::from(home.unwrap_or_else(|| ".".into())).join("ubloxide-recordings")
 }
 
+/// The receiver number in the name of a session file: 2 for
+/// `rx2_usbmodem11401.ubx`.
+pub fn receiver_number(file: &Path) -> Option<usize> {
+    let name = file.file_name()?.to_str()?;
+    let (number, _) = name.strip_prefix("rx")?.split_once('_')?;
+    number.parse().ok()
+}
+
 /// UTC as `20261207-000506`. It sorts by time and is a legal file name on
 /// all platforms.
 pub fn utc_stamp(time: StreamTime) -> String {
+    let (year, month, day, hour, minute, second, _) = utc_parts(time);
+    format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
+}
+
+/// UTC in ISO 8601 with milliseconds, such as `2026-12-07T00:05:06.123Z`.
+pub fn utc_iso(time: StreamTime) -> String {
+    let (year, month, day, hour, minute, second, millis) = utc_parts(time);
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
+}
+
+fn utc_parts(time: StreamTime) -> (i64, i64, i64, i64, i64, i64, i64) {
     let seconds = time.millis().div_euclid(1000);
     let (days, second_of_day) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
     let (year, month, day) = civil_from_days(days);
-    let (hour, minute, second) = (
+    (
+        year,
+        month,
+        day,
         second_of_day / 3600,
         second_of_day / 60 % 60,
         second_of_day % 60,
-    );
-    format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
+        time.millis().rem_euclid(1000),
+    )
 }
 
 /// The date of a day count since 1970-01-01, by Howard Hinnant's algorithm.
@@ -94,6 +122,10 @@ mod tests {
         assert_eq!(utc_stamp(StreamTime(1_796_000_000_123)), "20261130-005320");
         assert_eq!(utc_stamp(StreamTime(951_782_400_000)), "20000229-000000");
         assert_eq!(utc_stamp(StreamTime(1_582_934_399_999)), "20200228-235959");
+        assert_eq!(
+            utc_iso(StreamTime(1_582_934_399_999)),
+            "2020-02-28T23:59:59.999Z"
+        );
 
         let session = Session::new(Path::new("recordings"), StreamTime(1_796_000_000_123));
         assert_eq!(session.dir, Path::new("recordings/20261130-005320"));
@@ -105,6 +137,8 @@ mod tests {
             session.file_for(2, "192.168.1.20:2101"),
             Path::new("recordings/20261130-005320/rx2_192_168_1_20_2101.ubx")
         );
+        assert_eq!(receiver_number(&session.file_for(12, "COM3")), Some(12));
+        assert_eq!(receiver_number(Path::new("run1.ubx")), None);
     }
 
     #[test]
