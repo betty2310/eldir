@@ -2,12 +2,12 @@
 
 Settings > Theme and font… (Cmd-,) opens Settings. Choose System, Light or
 Dark for the mode, and the theme that each mode shows. The light themes are
-One Light, GitHub Light, Tokyo Night Day, Catppuccin Latte, Gruvbox Light and
-Solarized Light. The dark themes are One Dark, GitHub Dark, Tokyo Night,
-Tokyo Night Storm, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark and
-Solarized Dark. One Light and One Dark, Zed's colors, are the defaults. When
-you pick a theme of the mode that the window does not show, the mode changes
-to it.
+Orchard Breeze, One Light, GitHub Light, Tokyo Night Day, Catppuccin Latte,
+Gruvbox Light and Solarized Light. The dark themes are Misty Forest, One Dark,
+GitHub Dark, Tokyo Night, Tokyo Night Storm, Catppuccin Mocha, Dracula, Nord,
+Gruvbox Dark and Solarized Dark. Orchard Breeze and Misty Forest, ported from
+Rex's botanical palettes, are the defaults. When you pick a theme of the mode
+that the window does not show, the mode changes to it.
 
 Each theme is one entry in `theme/themes.json`: gpui-component's colors under
 `colors` and the app colors under `ubloxide`. The colors come from the
