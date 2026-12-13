@@ -114,7 +114,7 @@ Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
 | 11. Final proof | `xtask/`, `app/harness/`, `.github/workflows/proof.yml` | all slices, and a recording with all messages on |
 | 12. Raw measurements | `core/msg/rxm_rawx.rs`, `core/state/raw.rs`, `app/panels/raw.rs` | nothing |
 | 13. Update | `app/app/update.rs`, `app/app/update/`, the "Write latest.json" step of `.github/workflows/release.yml` | nothing |
-| 14. Reset | `link/tasks/reset.rs`, `app/app/reset.rs` | slice 2, to turn the messages on again after a restart |
+| 14. Reset | `link/tasks/reset.rs`, `app/app/reset.rs`, `app/panels/runs.rs` | slice 2, to turn the messages on again after a restart |
 
 ## Proof
 

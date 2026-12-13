@@ -16,6 +16,7 @@ pub mod health;
 pub mod messages;
 pub mod pvt;
 pub mod raw;
+pub mod runs;
 pub mod security;
 pub mod signals;
 pub mod sky;
@@ -45,6 +46,8 @@ pub enum PanelId {
     Raw,
     Security,
     Spectrum,
+    /// Each cold, warm, or hot start and its time to first fix.
+    Runs,
     /// One row of the sidebar's Charts group.
     Chart(charts::ChartKind),
     Messages,
@@ -57,13 +60,14 @@ pub enum PanelId {
 
 impl PanelId {
     /// The panels with a fixed place in the sidebar.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Pvt,
         Self::Sky,
         Self::Signals,
         Self::Raw,
         Self::Security,
         Self::Spectrum,
+        Self::Runs,
         Self::Chart(charts::ChartKind::All),
         Self::Chart(charts::ChartKind::HAcc),
         Self::Chart(charts::ChartKind::ClockBias),
@@ -84,6 +88,7 @@ impl PanelId {
             Self::Raw => "Raw measurements".into(),
             Self::Security => "Security".into(),
             Self::Spectrum => "Spectrum".into(),
+            Self::Runs => "Restarts and TTFF".into(),
             Self::Chart(kind) => kind.title().into(),
             Self::Messages => "Message monitor".into(),
             Self::Console => "Console".into(),
@@ -94,9 +99,13 @@ impl PanelId {
 
     pub fn group(&self) -> Group {
         match self {
-            Self::Pvt | Self::Sky | Self::Signals | Self::Raw | Self::Security | Self::Spectrum => {
-                Group::Views
-            }
+            Self::Pvt
+            | Self::Sky
+            | Self::Signals
+            | Self::Raw
+            | Self::Security
+            | Self::Spectrum
+            | Self::Runs => Group::Views,
             Self::Health => Group::Views,
             Self::Chart(_) => Group::Charts,
             Self::Message(_) => Group::Messages,
@@ -113,6 +122,7 @@ impl PanelId {
             Self::Raw => "raw",
             Self::Security => "security",
             Self::Spectrum => "spectrum",
+            Self::Runs => "runs",
             Self::Chart(kind) => kind.key(),
             Self::Messages => "messages",
             Self::Console => "console",
@@ -137,6 +147,7 @@ impl PanelId {
             Self::Spectrum => cx
                 .new(|cx| spectrum::SpectrumPanel::new(receiver, cx))
                 .into(),
+            Self::Runs => cx.new(|cx| runs::RunsPanel::new(receiver, cx)).into(),
             Self::Chart(kind) => cx
                 .new(|cx| charts::ChartsPanel::with_kind(receiver, *kind, cx))
                 .into(),
