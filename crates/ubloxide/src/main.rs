@@ -48,15 +48,8 @@ fn main() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     // The app draws its own title bar, as Zed does.
-                    // The window buttons of macOS are 14 pt high. Center
-                    // them in the title bar, which is taller than the one
-                    // of gpui-component.
                     titlebar: Some(TitlebarOptions {
                         title: Some("ubloxide".into()),
-                        traffic_light_position: Some(point(
-                            px(9.),
-                            (app::TITLE_BAR_HEIGHT - px(14.)) / 2.,
-                        )),
                         ..TitleBar::title_bar_options()
                     }),
                     // Linux desktops match the window to ubloxide.desktop
