@@ -100,7 +100,8 @@ agent  <- MCP on stdio ->  `ubloxide mcp`  <- one JSON line ->  the app
    a new token to `agent.json` in its config folder, which only the user
    can read (`ubloxide/src/agent.rs`, `gnss-mcp/src/agent_file.rs`). It
    removes the file when it quits or when the user turns the link off in
-   Settings. A measurement run (`--bench`) starts no link.
+   Settings. A measurement run (`--bench`) starts the link too, so that the
+   proof measures its cost, with its file in the temp folder.
 5. An agent starts the app as `ubloxide mcp`. `main.rs` sees the argument
    before it starts GPUI, so the command opens no window. It speaks MCP on
    stdin and stdout (`gnss-mcp/src/stdio.rs`), and for each tool call it

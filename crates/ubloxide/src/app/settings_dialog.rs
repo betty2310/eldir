@@ -404,7 +404,6 @@ impl Render for SettingsView {
                     .child(preview(cx)),
             )
             .child(section("App icon").child(icon_choices(&self.icons, current.app_icon, cx)))
-            // A measurement run has no agent link.
             .children(
                 agent::status(cx)
                     .map(|status| section("Agents").child(agents(&status, &self.agent_setups, cx))),

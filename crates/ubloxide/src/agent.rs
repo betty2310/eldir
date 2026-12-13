@@ -30,6 +30,13 @@ fn file_path() -> Option<PathBuf> {
     Some(settings::folder()?.join(agent_file::FILE_NAME))
 }
 
+/// The agent file of a measurement run. It is in the temp folder, so that
+/// `ubloxide mcp` still finds the app that the user runs.
+fn measurement_file_path() -> PathBuf {
+    let name = format!("ubloxide-measurement-{}-agent.json", std::process::id());
+    std::env::temp_dir().join(name)
+}
+
 /// Runs `ubloxide mcp` until the agent closes stdin. It reads the agent
 /// file for each call, so it finds an app that started after it.
 pub fn serve_stdio() -> io::Result<()> {
@@ -58,6 +65,11 @@ pub enum Status {
 /// off.
 struct AgentLink {
     context: Context,
+    /// Where the agent file goes. None when the user has no config folder.
+    path: Option<PathBuf>,
+    /// False in a measurement run, which keeps the choices of the user as
+    /// they are.
+    saves: bool,
     on: bool,
     running: Option<Running>,
     problem: Option<String>,
@@ -73,8 +85,8 @@ struct Running {
 }
 
 impl Running {
-    fn start(context: &Context) -> io::Result<Self> {
-        let path = file_path().ok_or(io::ErrorKind::NotFound)?;
+    fn start(context: &Context, path: Option<&Path>) -> io::Result<Self> {
+        let path = path.ok_or(io::ErrorKind::NotFound)?.to_owned();
         let token = AgentFile::new_token()?;
         let server = Server::start(context.clone(), token.clone())?;
         let file = AgentFile {
@@ -103,7 +115,7 @@ impl AgentLink {
         self.running = None;
         self.problem = None;
         if self.on {
-            match Running::start(&self.context) {
+            match Running::start(&self.context, self.path.as_deref()) {
                 Ok(running) => self.running = Some(running),
                 Err(error) => self.problem = Some(error.to_string()),
             }
@@ -111,16 +123,29 @@ impl AgentLink {
     }
 }
 
-/// Starts the link when the user did not turn it off. A measurement run
-/// does not call this, so it opens no port.
-pub fn init(roster: Roster, record_root: PathBuf, cx: &mut App) {
-    let saved = settings::load_agents().unwrap_or_default();
+/// Starts the link when the user did not turn it off.
+///
+/// A measurement run starts it too, so that the proof measures the app as
+/// the user runs it: the start of the link is in the startup time, and its
+/// thread is in the idle CPU. Such a run reads and writes no settings, and
+/// its agent file is in the temp folder.
+pub fn init(roster: Roster, record_root: PathBuf, measurement: bool, cx: &mut App) {
+    let on = measurement
+        || settings::load_agents().unwrap_or_default()["link"]
+            .as_bool()
+            .unwrap_or(true);
     let mut link = AgentLink {
         context: Context {
             roster,
             record_root,
         },
-        on: saved["link"].as_bool().unwrap_or(true),
+        path: if measurement {
+            Some(measurement_file_path())
+        } else {
+            file_path()
+        },
+        saves: !measurement,
+        on,
         running: None,
         problem: None,
     };
@@ -134,7 +159,7 @@ pub fn init(roster: Roster, record_root: PathBuf, cx: &mut App) {
     .detach();
 }
 
-/// None in a run that has no link, such as a measurement.
+/// None before the workspace started the link.
 pub fn status(cx: &App) -> Option<Status> {
     let link = cx.try_global::<AgentLink>()?;
     Some(match (&link.problem, link.on) {
@@ -152,7 +177,9 @@ pub fn set_on(on: bool, cx: &mut App) {
     let link = cx.global_mut::<AgentLink>();
     link.on = on;
     link.apply();
-    let _ = settings::save_agents(json!({ "link": on }));
+    if link.saves {
+        let _ = settings::save_agents(json!({ "link": on }));
+    }
 }
 
 /// How the user adds this app to an agent: the name of the agent, and the

@@ -216,10 +216,13 @@ impl Workspace {
         })
         .detach();
         window.focus(&this.focus_handle, cx);
-        // A measurement must not open a port.
-        if options.bench.is_none() {
-            agent::init(this.roster.clone(), this.record_root.clone(), cx);
-        }
+        let measurement = options.bench.is_some();
+        agent::init(
+            this.roster.clone(),
+            this.record_root.clone(),
+            measurement,
+            cx,
+        );
         this.bench = options
             .bench
             .map(|options| Bench::start(options, process_start, cx));
