@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/gnss-core", "crates/gnss-link", "crates/ubloxide", "xtask"]
+members = ["crates/gnss-core", "crates/gnss-link", "crates/gnss-mcp", "crates/ubloxide", "xtask"]
 
 [workspace.package]
 version = "0.1.11"

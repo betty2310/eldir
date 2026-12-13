@@ -2104,6 +2104,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gnss-mcp"
+version = "0.1.11"
+dependencies = [
+ "gnss-core",
+ "gnss-link",
+ "serde_json",
+]
+
+[[package]]
 name = "gpu-allocator"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
