@@ -1,29 +1,17 @@
 //! The view when there is nothing to show. A pixel scene of satellites on
 //! their orbits above a receiver on Earth fills the background, in the
-//! colors of the theme, so it fits light and dark. The mascot, our cat as
-//! a small GNSS satellite, can fly over the satellites in its own colors. A
-//! short note and its actions sit on top.
+//! colors of the theme, so it fits light and dark. A short note and its
+//! actions sit on top.
 
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::*;
 
-use super::mascot;
 use crate::theme::palette;
 
 /// The size of one pixel of the stars, orbits, and Earth.
 const PIXEL: f32 = 4.;
 /// The size of one pixel of the satellites and the receiver.
 const SPRITE_PIXEL: f32 = 5.;
-/// The size of one pixel of the mascot. Its art has more pixels than the
-/// satellites, so they are smaller, and the mascot is near their size.
-const MASCOT_PIXEL: f32 = 1.;
-/// The time of one step of the mascot. Each step moves it by one pixel of
-/// the scene, so each draw of the scene shows a change. A draw costs some
-/// CPU, so the steps are slow.
-pub const MASCOT_STEP: std::time::Duration = std::time::Duration::from_millis(250);
-/// How high the mascot is above its lowest place, in pixels of the scene,
-/// each second.
-const BOB: [f32; 2] = [0., 1.];
 
 /// `P` and `p` solar panel cells, `B` body, `b` body shade, `-` strut,
 /// `A` antenna.
@@ -78,18 +66,13 @@ struct Scene {
     chip: Hsla,
     earth: Hsla,
     rim: Hsla,
-    /// The steps that the mascot has flown, or `None` for no mascot.
-    mascot: Option<u64>,
 }
 
 /// The scene with a title, a line of text, and the actions below them.
-/// `mascot` is the number of `MASCOT_STEP`s that the mascot has flown, or
-/// `None` to show no mascot.
 pub fn render(
     title: impl Into<SharedString>,
     text: impl Into<SharedString>,
     actions: impl IntoElement,
-    mascot: Option<u64>,
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
@@ -109,7 +92,6 @@ pub fn render(
         chip: theme.foreground.opacity(0.6),
         earth: colors.gps.opacity(0.12),
         rim: colors.gps.opacity(0.5),
-        mascot,
     };
     div()
         .relative()
@@ -248,33 +230,6 @@ impl Scene {
                 _ => None,
             },
         );
-
-        // The mascot flies from side to side just above the note, below
-        // the satellite in the brand color, one pixel each step. In a low or
-        // narrow view there is no room for it, so it stays away.
-        if let Some(steps) = self.mascot {
-            let half_width = MASCOT_PIXEL * mascot::ROWS[0].len() as f32 / 2.;
-            let half_height = MASCOT_PIXEL * mascot::ROWS.len() as f32 / 2.;
-            let (highest, lowest) = (
-                top + half_height + PIXEL,
-                top + CLEAR.1 * height - half_height - PIXEL,
-            );
-            let span = ((width - 2. * (half_width + PIXEL)) / PIXEL) as u64;
-            if highest <= lowest && span > 0 {
-                // Start in the middle, then go right, back left, and so on.
-                let step = (steps + span / 2) % (2 * span);
-                let across = if step < span { step } else { 2 * span - step };
-                let bob = BOB[(steps / 4 % BOB.len() as u64) as usize];
-                sprite(
-                    &mascot::ROWS,
-                    left + half_width + PIXEL + across as f32 * PIXEL,
-                    (lowest - bob * PIXEL).max(highest),
-                    MASCOT_PIXEL,
-                    window,
-                    mascot::color,
-                );
-            }
-        }
 
         // The Earth: a large circle whose top is the horizon, drawn one row
         // of pixels at a time, with a bright rim.
