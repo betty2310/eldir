@@ -62,6 +62,47 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
   timeline.
 - **One tab per receiver,** with a bar that shows the fix, RTK, jamming,
   spoofing, and recording state of every receiver.
+- **An agent can inspect the receivers.** `ubloxide mcp` is an MCP server
+  for agents such as Amp and Claude Code. See "Agents" below.
+
+## Agents
+
+An agent can read the receivers that are open in the app: live receivers
+and replays. It reads what the views show, and it sends nothing to a
+receiver.
+
+1. Start ubloxide.
+2. Open Settings. The Agents section has one line for Amp and one for
+   Claude Code. Copy the line of your agent and run it in a terminal one
+   time. It looks like this, with the path of the app on your computer:
+
+   ```sh
+   amp mcp add ubloxide -- /path/to/ubloxide mcp
+   ```
+
+   For another agent, copy the JSON and put it in the MCP config of the
+   agent.
+3. Open your receivers, then ask the agent, for example "What is each
+   receiver doing now?"
+
+| Tool | What the agent gets |
+|---|---|
+| `list_receivers` | One line for each open receiver: link, fix, satellites, accuracy, jamming, spoofing, recording. |
+| `receiver_status` | The full state of one receiver: fix, position, time, firmware, signal summary, security, recording, last restart, and link health. |
+| `signals` | Each signal with its C/N0, its use in the solution, and the direction of its satellite. |
+| `security_status` | Jamming and spoofing: SEC-SIG, SEC-SIGLOG, NAV-STATUS, MON-RF, and each change of level. |
+| `messages` | The message types that arrive, with their rates. |
+| `read_message` | The decoded fields of the newest frames of one message type. |
+| `history` | A value over time, such as the horizontal accuracy, the C/N0, or the AGC. |
+| `events` | The replay timeline: fix changes, jamming and spoofing changes, restarts, and first fixes. |
+| `recordings` | The session folders on disk, and the timeline of one session. |
+
+The agent starts `ubloxide mcp`, which opens no window. This command talks
+to the running app on `127.0.0.1` with a token that the app writes to
+`agent.json` in its config folder, where only you can read it. No other
+computer can connect, and a web page cannot call the link. The switch in
+Settings > Agents closes the port. While no agent calls, the link uses no
+CPU.
 
 ## Layout
 
@@ -70,6 +111,7 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
 | `crates/ubloxide` | The app. GPUI code lives only here: the window, one tab for each receiver, the panels, and the `--bench` mode. |
 | `crates/gnss-core` | The framer (UBX, NMEA, RTCM), the message decoders, the stores of each feature, and the replay index. No IO and no UI code, so `cargo test` runs without a window. |
 | `crates/gnss-link` | The sources (serial, TCP, file replay), the recorder, and the thread of each receiver. No UI code. |
+| `crates/gnss-mcp` | The tools of an agent, the MCP server on stdin and stdout, and the local link that carries a tool call to the app. No UI code. |
 | `xtask` | `cargo xtask proof` measures startup time, frame rate, memory, and idle CPU with 4 replayed receivers and captures each panel. |
 | `docs/ARCHITECTURE.md` | How the parts fit, and which files each feature owns. |
 | `testdata/run1` | Three 5-minute ZED-F9P recordings (1 Hz, GPS L1) from `betty2310/aoa-direction`, used by the tests and the proof. |

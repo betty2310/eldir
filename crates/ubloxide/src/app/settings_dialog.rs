@@ -4,8 +4,10 @@
 use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
+use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{
     ActiveTheme as _, IndexPath, Selectable as _, Sizable as _, ThemeMode, WindowExt as _, h_flex,
     v_flex,
@@ -14,6 +16,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::app_icon;
+use crate::agent;
 use crate::settings::{AppIcon, FontChoice, Settings, ThemeChoice};
 use crate::theme;
 use crate::widgets::layout::heading;
@@ -39,6 +42,8 @@ struct SettingsView {
     family: Entity<SelectState<Families>>,
     /// The tile of each icon of `AppIcon::ALL`.
     icons: [Arc<Image>; 2],
+    /// The name of each agent and the text that adds the app to it.
+    agent_setups: Vec<(&'static str, String)>,
     _selections: [Subscription; 3],
 }
 
@@ -129,6 +134,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
                     app_icon::tile(icon).to_vec(),
                 ))
             }),
+            agent_setups: agent::setups(),
             _selections: [light_selection, dark_selection, selection],
         }
     });
@@ -210,6 +216,56 @@ fn icon_choices(icons: &[Arc<Image>; 2], current: AppIcon, cx: &App) -> Div {
                 .text_color(cx.theme().muted_foreground)
                 .child(ICON_NOTE),
         )
+}
+
+/// The switch of the agent link, and what the user gives to an agent so
+/// that it starts `ubloxide mcp`.
+fn agents(status: &agent::Status, setups: &[(&'static str, String)], cx: &App) -> Div {
+    let theme = cx.theme();
+    let problem = match status {
+        agent::Status::Failed(why) => Some(format!("The agent link did not start: {why}")),
+        _ => None,
+    };
+    let lines = setups.iter().enumerate().map(|(ix, (name, text))| {
+        // The box shows the start of a long text. The button copies all of
+        // it, with the line breaks of the JSON.
+        let shown = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text_box = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .rounded_md()
+            .bg(theme.muted)
+            .px_2()
+            .py_1()
+            .text_xs()
+            .font(theme::data_font(cx))
+            .child(shown);
+        let copy = Clipboard::new(("agent-setup", ix))
+            .value(text.clone())
+            .accessibility_label(format!("Copy the text for {name}"));
+        row(name, h_flex().gap_1().child(text_box).child(copy))
+    });
+    v_flex()
+        .gap_2()
+        .child(
+            Switch::new("agent-link")
+                .small()
+                .label("Let agents inspect the open receivers")
+                .checked(*status != agent::Status::Off)
+                .on_change(|on, window, cx| {
+                    agent::set_on(*on, cx);
+                    window.refresh();
+                }),
+        )
+        .children(problem.map(|problem| div().text_xs().text_color(theme.danger).child(problem)))
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child("Only agents on this computer can connect. To add ubloxide to an agent, run the line of the agent in a terminal. For another agent, put the JSON in its MCP config."),
+        )
+        .children(lines)
 }
 
 fn row(label: &'static str, control: impl IntoElement) -> Div {
@@ -348,5 +404,10 @@ impl Render for SettingsView {
                     .child(preview(cx)),
             )
             .child(section("App icon").child(icon_choices(&self.icons, current.app_icon, cx)))
+            // A measurement run has no agent link.
+            .children(
+                agent::status(cx)
+                    .map(|status| section("Agents").child(agents(&status, &self.agent_setups, cx))),
+            )
     }
 }

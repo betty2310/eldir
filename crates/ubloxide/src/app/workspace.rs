@@ -35,6 +35,7 @@ use super::tab::{self, DropHint, Mode, OpenReceiver, OpenTab};
 use super::toasts::{self, Toasts};
 use super::update::{self, CheckResult, Updater};
 use super::{about, empty_state, mascot, settings_dialog, status_bar};
+use crate::agent;
 use crate::cli::Options;
 use crate::harness::Bench;
 use crate::panels::{Group, PanelId};
@@ -215,6 +216,10 @@ impl Workspace {
         })
         .detach();
         window.focus(&this.focus_handle, cx);
+        // A measurement must not open a port.
+        if options.bench.is_none() {
+            agent::init(this.roster.clone(), this.record_root.clone(), cx);
+        }
         this.bench = options
             .bench
             .map(|options| Bench::start(options, process_start, cx));

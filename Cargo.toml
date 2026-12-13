@@ -15,6 +15,7 @@ gpui-kit = "=0.13.0"
 
 gnss-core = { path = "crates/gnss-core" }
 gnss-link = { path = "crates/gnss-link" }
+gnss-mcp = { path = "crates/gnss-mcp" }
 
 # Without the libudev feature, Linux needs no extra system package. The port
 # list then comes from sysfs and still has the USB vendor ID.
