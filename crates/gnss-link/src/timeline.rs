@@ -13,7 +13,13 @@
 //! {"time":"2026-12-13T07:02:10.412Z","rx":1,"offset":0,"event":"record_start","file":"rx1_usbmodem11301.ubx","model":"ZED-F9P"}
 //! {"time":"2026-12-13T07:02:41.208Z","rx":1,"offset":631904,"event":"reset","start":"cold"}
 //! {"time":"2026-12-13T07:02:59.731Z","rx":1,"offset":812455,"event":"first_fix","start":"cold","ttff_ms":17312}
+//! {"time":"2026-12-13T07:02:59.731Z","rx":1,"offset":812455,"event":"start_check","start":"cold","fresh":true,"eph_sats":0,"alm_sats":0,"leap_known":false}
 //! ```
+//!
+//! The start check is the proof that the receiver kept no navigation data:
+//! no satellite with ephemeris or almanac in the first NAV-SAT after the
+//! restart, unknown leap seconds in the first RXM-RAWX, and no first fix
+//! before 10 s. A value is left out when its message did not come in time.
 //!
 //! The receiver thread writes the lines of its receiver through its
 //! [`Recorder`], so the offset is exact: all bytes before it arrived before
@@ -26,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gnss_core::msg::Message;
+use gnss_core::msg::{Message, SatInfo};
 use gnss_core::state::FrameCx;
 use gnss_core::state::events::{EventKind, StartType};
 use gnss_core::time::StreamTime;
@@ -49,6 +55,15 @@ const MESSAGES_RESTORED_TASK: &str = "Restore output messages";
 /// It is the time the reset task waits for the restart.
 const RESET_DROPS_LINK: Duration = Duration::from_secs(15);
 
+/// The start check reads NAV-SAT and RXM-RAWX only this soon after the
+/// restart. Most satellites send their ephemeris over 18 to 30 s, so in
+/// this time what the receiver knows is what the reset kept.
+const CHECK_WINDOW_MS: u32 = 15_000;
+
+/// A first fix sooner than this used kept ephemeris. The ZED-F9P data sheet
+/// gives about 2 s for a hot start and about 25 s for a cold start.
+const FRESH_TTFF_MIN: Duration = Duration::from_secs(10);
+
 /// One event of one receiver, as a line of the timeline.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
@@ -65,6 +80,13 @@ pub enum Note {
     ResetFailed {
         kind: ResetKind,
         why: String,
+    },
+    /// What the receiver knew just after the restart, and whether it
+    /// started without saved navigation data. Follows the first fix.
+    StartCheck {
+        kind: ResetKind,
+        check: StartCheck,
+        fresh: bool,
     },
     /// The link dropped, not because of a reset.
     LinkLost {
@@ -83,6 +105,7 @@ impl Note {
             Self::Reset(_) => "reset",
             Self::FirstFix { .. } => "first_fix",
             Self::ResetFailed { .. } => "reset_failed",
+            Self::StartCheck { .. } => "start_check",
             Self::LinkLost { .. } => "link_lost",
             Self::LinkBack => "link_back",
             Self::MessagesOn => "messages_on",
@@ -142,6 +165,18 @@ impl TimelineWriter {
             }
             Note::ResetFailed { kind, why } => {
                 line += &format!(r#","start":"{}","why":{}"#, kind.key(), json(why));
+            }
+            Note::StartCheck { kind, check, fresh } => {
+                line += &format!(r#","start":"{}","fresh":{fresh}"#, kind.key());
+                if let Some(count) = check.sats_with_ephemeris {
+                    line += &format!(r#","eph_sats":{count}"#);
+                }
+                if let Some(count) = check.sats_with_almanac {
+                    line += &format!(r#","alm_sats":{count}"#);
+                }
+                if let Some(known) = check.leap_seconds_known {
+                    line += &format!(r#","leap_known":{known}"#);
+                }
             }
             Note::LinkLost { why } => line += &format!(r#","why":{}"#, json(why)),
             Note::LinkBack | Note::MessagesOn | Note::MessagesRestored | Note::RecordStop => {}
@@ -248,6 +283,59 @@ pub struct Run {
     pub outcome: Outcome,
     /// A recording ran when the app sent the reset.
     pub recorded: bool,
+    pub check: StartCheck,
+}
+
+impl Run {
+    /// Whether the receiver started without saved navigation data, as a
+    /// cold start must. None until the receiver gives enough proof.
+    pub fn freshness(&self) -> Option<Freshness> {
+        let check = &self.check;
+        let not_fresh = |why: String| Some(Freshness::NotFresh(why));
+        let satellites = |count: usize| {
+            if count == 1 {
+                "satellite"
+            } else {
+                "satellites"
+            }
+        };
+        if let Some(count) = check.sats_with_ephemeris.filter(|&count| count > 0) {
+            return not_fresh(format!("{count} {} had ephemeris", satellites(count)));
+        }
+        if let Some(count) = check.sats_with_almanac.filter(|&count| count > 0) {
+            return not_fresh(format!("{count} {} had almanac", satellites(count)));
+        }
+        if check.leap_seconds_known == Some(true) {
+            return not_fresh("Leap seconds were known".to_owned());
+        }
+        match self.outcome {
+            Outcome::FirstFix(ttff) if ttff < FRESH_TTFF_MIN => {
+                not_fresh(format!("First fix in {:.1} s", ttff.as_secs_f64()))
+            }
+            Outcome::FirstFix(_) => Some(Freshness::Fresh),
+            _ => None,
+        }
+    }
+}
+
+/// What the receiver knew in its first seconds after a restart. Each value
+/// is None until the receiver sent the message in time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StartCheck {
+    /// The satellites with ephemeris in the first NAV-SAT.
+    pub sats_with_ephemeris: Option<usize>,
+    /// The satellites with almanac in the first NAV-SAT.
+    pub sats_with_almanac: Option<usize>,
+    /// The first RXM-RAWX says that the receiver knew the leap seconds. A
+    /// cold start clears them with the UTC parameters.
+    pub leap_seconds_known: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Freshness {
+    Fresh,
+    /// Why the receiver kept data, such as "12 satellites had ephemeris".
+    NotFresh(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -273,6 +361,9 @@ pub(crate) struct RunTracker {
     last_reset: Option<(u64, Instant)>,
     /// The newest run waits for its first fix.
     awaiting_fix: bool,
+    /// The time since the restart in the newest NAV-STATUS after the newest
+    /// reset. None until the receiver restarted.
+    since_restart_ms: Option<u32>,
     /// A `link_lost` line waits for its `link_back` line.
     lost_logged: bool,
 }
@@ -291,11 +382,13 @@ impl RunTracker {
                 self.end_waiting_run(Outcome::NoFix);
                 self.last_reset = Some((report.run, Instant::now()));
                 self.awaiting_fix = true;
+                self.since_restart_ms = None;
                 Arc::make_mut(&mut self.runs).push(Run {
                     kind: Some(kind),
                     at: crate::source::now(),
                     outcome: Outcome::Acquiring,
                     recorded: recorder.is_some(),
+                    check: StartCheck::default(),
                 });
                 notes.push(Note::Reset(kind));
             } else if report.name == MESSAGES_ON_TASK {
@@ -319,25 +412,69 @@ impl RunTracker {
         write(recorder, &notes);
     }
 
-    /// Notes the first fix after a reset: the first NAV-STATUS with a time
-    /// to first fix from after the restart.
+    /// Notes what the receiver knew just after a reset, and the first fix:
+    /// the first NAV-STATUS with a time to first fix from after the restart.
     pub fn on_frame(&mut self, cx: &FrameCx, recorder: Option<&mut Recorder>) {
-        let (Message::NavStatus(status), Some((_, sent))) = (cx.msg, self.last_reset) else {
+        let Some((_, sent)) = self.last_reset.filter(|_| self.awaiting_fix) else {
             return;
         };
-        // A NAV-STATUS from before the restart has a larger msss, as in the
-        // reset task.
-        let after_restart = u128::from(status.msss_ms) <= sent.elapsed().as_millis();
-        if !self.awaiting_fix || !after_restart || status.ttff_ms == 0 {
-            return;
+        let in_check_window = self
+            .since_restart_ms
+            .is_some_and(|ms| ms <= CHECK_WINDOW_MS);
+        let check = self.runs.last().map(|run| run.check).unwrap_or_default();
+        match cx.msg {
+            Message::NavStatus(status) => {
+                // A NAV-STATUS from before the restart has a larger msss, as
+                // in the reset task.
+                if u128::from(status.msss_ms) > sent.elapsed().as_millis() {
+                    return;
+                }
+                self.since_restart_ms = Some(status.msss_ms);
+                if status.ttff_ms > 0 {
+                    self.on_first_fix(status.ttff_ms, recorder);
+                }
+            }
+            Message::NavSat(sky) if in_check_window && check.sats_with_ephemeris.is_none() => {
+                let count = |has: fn(&SatInfo) -> bool| {
+                    sky.satellites.iter().filter(|&sat| has(sat)).count()
+                };
+                self.set_check(StartCheck {
+                    sats_with_ephemeris: Some(count(|sat| sat.eph_avail)),
+                    sats_with_almanac: Some(count(|sat| sat.alm_avail)),
+                    ..check
+                });
+            }
+            Message::RxmRawx(raw) if in_check_window && check.leap_seconds_known.is_none() => {
+                self.set_check(StartCheck {
+                    leap_seconds_known: Some(raw.leap_sec_known),
+                    ..check
+                });
+            }
+            _ => {}
         }
-        let ttff = Duration::from_millis(status.ttff_ms.into());
-        if let Some(kind) = self.end_waiting_run(Outcome::FirstFix(ttff)) {
-            let note = Note::FirstFix {
+    }
+
+    fn on_first_fix(&mut self, ttff_ms: u32, recorder: Option<&mut Recorder>) {
+        let ttff = Duration::from_millis(ttff_ms.into());
+        let Some(kind) = self.end_waiting_run(Outcome::FirstFix(ttff)) else {
+            return;
+        };
+        let mut notes = vec![Note::FirstFix { kind, ttff_ms }];
+        if let Some(run) = self.runs.last() {
+            notes.push(Note::StartCheck {
                 kind,
-                ttff_ms: status.ttff_ms,
-            };
-            write(recorder, &[note]);
+                check: run.check,
+                fresh: run.freshness() == Some(Freshness::Fresh),
+            });
+        }
+        write(recorder, &notes);
+    }
+
+    /// Sets the check of the newest run. The runs are shared with the
+    /// snapshots, so call it only for a change.
+    fn set_check(&mut self, check: StartCheck) {
+        if let Some(run) = Arc::make_mut(&mut self.runs).last_mut() {
+            run.check = check;
         }
     }
 
@@ -404,6 +541,15 @@ mod tests {
                 kind: ResetKind::Cold,
                 ttff_ms: 24_086,
             },
+            Note::StartCheck {
+                kind: ResetKind::Cold,
+                check: StartCheck {
+                    sats_with_ephemeris: Some(0),
+                    sats_with_almanac: Some(0),
+                    leap_seconds_known: Some(false),
+                },
+                fresh: true,
+            },
             Note::LinkLost {
                 why: "Port \"COM3\" is gone\n".to_owned(),
             },
@@ -423,8 +569,9 @@ mod tests {
                 r#"{"time":"2026-12-13T07:02:10.412Z","rx":2,"offset":0,"event":"record_start","file":"rx2_usbmodem11401.ubx","model":"ZED-F9K"}"#,
                 r#"{"time":"2026-12-13T07:02:10.413Z","rx":2,"offset":1000,"event":"reset","start":"cold"}"#,
                 r#"{"time":"2026-12-13T07:02:10.414Z","rx":2,"offset":2000,"event":"first_fix","start":"cold","ttff_ms":24086}"#,
-                r#"{"time":"2026-12-13T07:02:10.415Z","rx":2,"offset":3000,"event":"link_lost","why":"Port \"COM3\" is gone\u000a"}"#,
-                r#"{"time":"2026-12-13T07:02:10.416Z","rx":2,"offset":4000,"event":"record_stop"}"#,
+                r#"{"time":"2026-12-13T07:02:10.415Z","rx":2,"offset":3000,"event":"start_check","start":"cold","fresh":true,"eph_sats":0,"alm_sats":0,"leap_known":false}"#,
+                r#"{"time":"2026-12-13T07:02:10.416Z","rx":2,"offset":4000,"event":"link_lost","why":"Port \"COM3\" is gone\u000a"}"#,
+                r#"{"time":"2026-12-13T07:02:10.417Z","rx":2,"offset":5000,"event":"record_stop"}"#,
             ]
         );
         assert!(TimelineWriter::open(&dir.join("elsewhere").join("rx1_a.ubx")).is_none());
@@ -472,5 +619,134 @@ mod tests {
         );
         assert_eq!(read_runs(&dir.join("rx3_other.ubx")), []);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Feeds one decoded message to the tracker, as the receiver thread
+    /// does.
+    fn feed(tracker: &mut RunTracker, msg: Message) {
+        let frame = gnss_core::frame::Frame {
+            protocol: gnss_core::frame::Protocol::Nmea,
+            offset: 0,
+            bytes: Arc::from([]),
+        };
+        let cx = FrameCx {
+            time: StreamTime(0),
+            frame: &frame,
+            msg: &msg,
+        };
+        tracker.on_frame(&cx, None);
+    }
+
+    fn reset(tracker: &mut RunTracker, run: u64) {
+        let report = TaskReport {
+            name: ResetKind::Cold.label(),
+            state: TaskState::Running,
+            run,
+        };
+        tracker.on_tasks(&[report], None);
+    }
+
+    fn nav_status(msss_ms: u32, ttff_ms: u32) -> Message {
+        Message::NavStatus(gnss_core::msg::NavStatus {
+            msss_ms,
+            ttff_ms,
+            ..Default::default()
+        })
+    }
+
+    /// A NAV-SAT with `eph` satellites that have ephemeris and `alm` that
+    /// have almanac, of 6.
+    fn nav_sat(eph: usize, alm: usize) -> Message {
+        let satellites = (0..6)
+            .map(|ix| SatInfo {
+                gnss: gnss_core::msg::Gnss::Gps,
+                sv_id: ix as u8 + 1,
+                cno_dbhz: 40,
+                elevation_deg: Some(45),
+                azimuth_deg: 90,
+                used: false,
+                eph_avail: ix < eph,
+                alm_avail: ix < alm,
+            })
+            .collect();
+        Message::NavSat(gnss_core::msg::NavSat {
+            itow_ms: 0,
+            satellites,
+        })
+    }
+
+    fn rawx(leap_sec_known: bool) -> Message {
+        Message::RxmRawx(gnss_core::msg::RxmRawx {
+            leap_sec_known,
+            ..Default::default()
+        })
+    }
+
+    fn freshness(tracker: &RunTracker) -> Option<Freshness> {
+        tracker.runs.last().unwrap().freshness()
+    }
+
+    #[test]
+    fn a_cold_start_is_fresh_only_when_the_receiver_kept_nothing() {
+        let mut tracker = RunTracker::default();
+        reset(&mut tracker, 1);
+        // Frames from before the restart show the old sky, with ephemeris
+        // for all satellites. They do not count.
+        feed(&mut tracker, nav_sat(6, 6));
+        feed(&mut tracker, rawx(true));
+        // The receiver restarted: the first NAV-SAT and RXM-RAWX count, and
+        // later ones do not.
+        feed(&mut tracker, nav_status(0, 0));
+        feed(&mut tracker, nav_sat(0, 0));
+        feed(&mut tracker, rawx(false));
+        feed(&mut tracker, nav_sat(2, 0));
+        feed(&mut tracker, rawx(true));
+        assert_eq!(freshness(&tracker), None, "no verdict before the fix");
+        feed(&mut tracker, nav_status(0, 26_400));
+        let run = tracker.runs.last().unwrap();
+        assert_eq!(
+            run.check,
+            StartCheck {
+                sats_with_ephemeris: Some(0),
+                sats_with_almanac: Some(0),
+                leap_seconds_known: Some(false),
+            }
+        );
+        assert_eq!(freshness(&tracker), Some(Freshness::Fresh));
+
+        // Kept ephemeris makes the start not fresh, even with a slow fix.
+        reset(&mut tracker, 2);
+        feed(&mut tracker, nav_status(0, 0));
+        feed(&mut tracker, nav_sat(1, 0));
+        let kept = Some(Freshness::NotFresh("1 satellite had ephemeris".to_owned()));
+        assert_eq!(
+            freshness(&tracker),
+            kept,
+            "the verdict comes before the fix"
+        );
+        feed(&mut tracker, nav_status(0, 30_000));
+        assert_eq!(freshness(&tracker), kept);
+
+        // Kept almanac or UTC parameters, as after a warm start.
+        reset(&mut tracker, 3);
+        feed(&mut tracker, nav_status(0, 0));
+        feed(&mut tracker, nav_sat(0, 6));
+        let almanac = Some(Freshness::NotFresh("6 satellites had almanac".to_owned()));
+        assert_eq!(freshness(&tracker), almanac);
+        reset(&mut tracker, 4);
+        feed(&mut tracker, nav_status(0, 0));
+        feed(&mut tracker, rawx(true));
+        let leap = Some(Freshness::NotFresh("Leap seconds were known".to_owned()));
+        assert_eq!(freshness(&tracker), leap);
+
+        // Without NAV-SAT and RXM-RAWX, only the time to first fix tells:
+        // a fix in 9.9 s used kept ephemeris, and one in 10 s can be fresh.
+        reset(&mut tracker, 5);
+        feed(&mut tracker, nav_status(0, 9_900));
+        let fast = Some(Freshness::NotFresh("First fix in 9.9 s".to_owned()));
+        assert_eq!(freshness(&tracker), fast);
+        reset(&mut tracker, 6);
+        feed(&mut tracker, nav_status(0, 10_000));
+        assert_eq!(freshness(&tracker), Some(Freshness::Fresh));
     }
 }

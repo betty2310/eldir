@@ -34,7 +34,8 @@ source            serial port, TCP socket, or file replay    gnss-link/src/sourc
   and keep the recorded pace. The `.ubx` file stays plain.
 - **A session has a timeline.** The session folder holds `timeline.jsonl`:
   one JSON line for each recording start and stop, each cold, warm, or hot
-  start the app sent, the first fix after it, and each link drop that a
+  start the app sent, the first fix after it, the start check that says
+  whether the receiver kept navigation data, and each link drop that a
   reset did not cause. Each line has the length of its receiver's `.ubx`
   file at that moment, so scripts can cut the file into runs
   (`gnss-link/src/timeline.rs`). The replay scan takes the restarts and

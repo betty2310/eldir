@@ -14,6 +14,11 @@ pub struct SatInfo {
     pub azimuth_deg: i16,
     /// The receiver uses this satellite in its navigation solution.
     pub used: bool,
+    /// The receiver has ephemeris for this satellite. After a cold start it
+    /// has none until it decodes them from the signal.
+    pub eph_avail: bool,
+    /// The receiver has almanac for this satellite.
+    pub alm_avail: bool,
 }
 
 impl SatInfo {
@@ -43,13 +48,16 @@ impl NavSat {
             .iter()
             .map(|b| {
                 let elevation = b[3] as i8;
+                let flags = u32_at(b, 8);
                 SatInfo {
                     gnss: Gnss::from_id(b[0]),
                     sv_id: b[1],
                     cno_dbhz: b[2],
                     elevation_deg: (-90..=90).contains(&elevation).then_some(elevation),
                     azimuth_deg: i16::from_le_bytes([b[4], b[5]]),
-                    used: u32_at(b, 8) & (1 << 3) != 0,
+                    used: flags & (1 << 3) != 0,
+                    eph_avail: flags & (1 << 11) != 0,
+                    alm_avail: flags & (1 << 12) != 0,
                 }
             })
             .collect();
@@ -71,10 +79,12 @@ impl Describe for NavSat {
                 .elevation_deg
                 .map_or("?".to_owned(), |el| el.to_string());
             let used = if sat.used { ", used" } else { "" };
+            let eph = if sat.eph_avail { ", ephemeris" } else { "" };
+            let alm = if sat.alm_avail { ", almanac" } else { "" };
             Field::new(
                 "satellite",
                 format!(
-                    "{}: {} dB-Hz, el {elevation}°, az {}°{used}",
+                    "{}: {} dB-Hz, el {elevation}°, az {}°{used}{eph}{alm}",
                     sat.label(),
                     sat.cno_dbhz,
                     sat.azimuth_deg
