@@ -48,6 +48,9 @@ pub mod icons {
     pub const RESET: &[u8] = include_bytes!("../../assets/icons/rotate-ccw.svg");
     pub const GRIP: &[u8] = include_bytes!("../../assets/icons/grip-vertical.svg");
     pub const PIN: &[u8] = include_bytes!("../../assets/icons/pin.svg");
+    pub const COLD: &[u8] = include_bytes!("../../assets/icons/snowflake.svg");
+    pub const WARM: &[u8] = include_bytes!("../../assets/icons/sun.svg");
+    pub const HOT: &[u8] = include_bytes!("../../assets/icons/flame.svg");
 }
 
 pub fn icon(svg: &[u8]) -> Icon {
@@ -73,6 +76,9 @@ pub struct Palette {
     /// The Rust orange of the app icon. Only for small brand marks, never
     /// for state: orange is not a warning.
     pub brand: Hsla,
+    /// The frosty blue of a cold start, such as the Record button that
+    /// starts each receiver cold. Readable as text on each surface.
+    pub ice: Hsla,
 }
 
 impl Global for Palette {}
@@ -114,6 +120,7 @@ impl Palette {
             other_gnss: named("other_gnss")?,
             series: series.try_into().map_err(|_| "series needs 5 colors")?,
             brand: named("brand")?,
+            ice: named("ice")?,
         })
     }
 }

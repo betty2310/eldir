@@ -861,20 +861,43 @@ impl Workspace {
                 .tooltip("Stop recording")
                 .child(div().size(px(8.)).rounded(px(1.5)).bg(danger))
                 .child("Stop")
+                .into_any_element()
+        } else if cold_start {
+            // The receivers restart cold when the recording starts, so the
+            // button looks frozen: frost, an icy rim and glow, and a
+            // snowflake in place of the red dot.
+            let ice = theme::palette(cx).ice;
+            div()
+                .rounded_md()
+                .border_1()
+                .border_color(ice.opacity(0.6))
+                .bg(linear_gradient(
+                    180.,
+                    linear_color_stop(ice.opacity(0.30), 0.),
+                    linear_color_stop(ice.opacity(0.08), 1.),
+                ))
+                .shadow(vec![BoxShadow {
+                    color: ice.opacity(0.35),
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(6.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .child(
+                    record
+                        .ghost()
+                        .tooltip("Record all live receivers, each from a cold start")
+                        .child(reset::icon(ResetKind::Cold, cx).size(px(13.)))
+                        .child(div().text_color(ice).child("Record")),
+                )
+                .into_any_element()
         } else {
             record
                 .ghost()
-                .tooltip(if cold_start {
-                    "Record all live receivers, each from a cold start"
-                } else {
-                    "Record all live receivers"
-                })
+                .tooltip("Record all live receivers")
                 .child(dot(danger))
                 .child("Record")
-                // The receivers restart when the recording starts.
-                .when(cold_start, |record| {
-                    record.child(theme::icon(icons::RESET).size(px(12.)).text_color(warning))
-                })
+                .into_any_element()
         };
         // The options of the next recording. A running one has none.
         let record_options = (!recording).then(|| {
@@ -887,12 +910,22 @@ impl Workspace {
                 .dropdown_menu(move |menu: PopupMenu, _, _| {
                     let workspace = workspace.clone();
                     let item = PopupMenuItem::element(|_, cx| {
-                        v_flex().py_0p5().child("Cold start first").child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child("Each receiver restarts once its file is open"),
-                        )
+                        h_flex()
+                            .gap_2()
+                            .items_start()
+                            .child(
+                                div()
+                                    .pt_0p5()
+                                    .child(reset::icon(ResetKind::Cold, cx).size_4()),
+                            )
+                            .child(
+                                v_flex().py_0p5().child("Cold start first").child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child("Each receiver restarts once its file is open"),
+                                ),
+                            )
                     })
                     .checked(cold_start)
                     .on_click(move |_, _, cx| {
@@ -1171,6 +1204,14 @@ fn clock(seconds: u64) -> String {
     }
 }
 
+/// The left padding of gpui-component's title bar, which keeps the window
+/// buttons of macOS free. gpui-component does not export it.
+const TITLE_BAR_LEFT_PADDING: Pixels = if cfg!(target_os = "macos") {
+    px(80.)
+} else {
+    px(12.)
+};
+
 fn dot(color: Hsla) -> Div {
     div().size(px(7.)).flex_shrink_0().rounded_full().bg(color)
 }
@@ -1216,23 +1257,47 @@ impl Render for Workspace {
         let title_bar = TitleBar::new().bg(theme.title_bar).child(
             h_flex()
                 .w_full()
-                .pr_2()
+                // The same padding as the title bar has on the left, for
+                // the window buttons of macOS, so that the middle of this
+                // row is the middle of the window.
+                .pr(TITLE_BAR_LEFT_PADDING)
                 .gap_2()
-                .children(self.menu_bar.clone().map(|menu_bar| {
-                    // The occluding group hides the drag area of the title
-                    // bar, as below.
-                    div().occlude().h_full().flex_shrink_0().child(menu_bar)
+                // Two sides that share the free space equally keep the
+                // recording strip in the middle of the title bar.
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .flex_basis(px(0.))
+                        .min_w_0()
+                        .gap_2()
+                        .children(self.menu_bar.clone().map(|menu_bar| {
+                            // The occluding group hides the drag area of the
+                            // title bar, as below.
+                            div().occlude().h_full().flex_shrink_0().child(menu_bar)
+                        }))
+                        .child(picker),
+                )
+                .children(strip.map(|strip| {
+                    h_flex()
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .max_w(relative(0.5))
+                        .child(strip)
                 }))
-                .child(picker)
-                .children(strip)
-                .child(div().flex_1())
                 // The title bar is a drag area. On Windows a press there
                 // starts the system move loop, which swallows the release,
                 // so a button would never get its click. The occluding group
                 // hides the drag area under the buttons.
-                .children(
-                    update::title_bar_item(&self.updater, recording, cx)
-                        .map(|item| h_flex().occlude().child(item)),
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .flex_basis(px(0.))
+                        .min_w_0()
+                        .justify_end()
+                        .children(
+                            update::title_bar_item(&self.updater, recording, cx)
+                                .map(|item| h_flex().occlude().child(item)),
+                        ),
                 ),
         );
 

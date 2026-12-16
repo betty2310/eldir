@@ -14,10 +14,11 @@ use gnss_link::task::TaskState;
 use gnss_link::tasks::reset::{Reset, ResetKind};
 use gnss_link::{Command, Snapshot};
 use gpui_kit::component::menu::PopupMenuItem;
-use gpui_kit::component::{ActiveTheme as _, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::*;
 
 use super::receiver::Receiver;
+use crate::theme::{self, icons};
 
 /// How often to poll NAV-STATUS while the receiver acquires.
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -64,18 +65,36 @@ pub fn clears(kind: ResetKind) -> &'static str {
     }
 }
 
-/// The menu item of a reset: its name, and below it what it clears.
+/// The icon of a reset in its color: a snowflake for cold, a sun for warm,
+/// and a flame for hot.
+pub fn icon(kind: ResetKind, cx: &App) -> Icon {
+    let (svg, color) = match kind {
+        ResetKind::Cold => (icons::COLD, theme::palette(cx).ice),
+        ResetKind::Warm => (icons::WARM, cx.theme().warning),
+        ResetKind::Hot => (icons::HOT, cx.theme().danger),
+    };
+    theme::icon(svg).text_color(color)
+}
+
+/// The menu item of a reset: its icon and name, and below the name what it
+/// clears.
 pub fn menu_item(
     kind: ResetKind,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
     PopupMenuItem::element(move |_, cx| {
-        v_flex().py_0p5().child(kind.label()).child(
-            div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(clears(kind)),
-        )
+        h_flex()
+            .gap_2()
+            .items_start()
+            .child(div().pt_0p5().child(icon(kind, cx).size_4()))
+            .child(
+                v_flex().py_0p5().child(kind.label()).child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(clears(kind)),
+                ),
+            )
     })
     .on_click(on_click)
 }
