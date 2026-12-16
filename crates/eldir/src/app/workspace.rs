@@ -88,6 +88,11 @@ pub struct Workspace {
     record_root: PathBuf,
     /// Record sends a cold start to each receiver once its file is open.
     cold_start_on_record: bool,
+    /// The snow of the frozen Record button falls while the pointer is on
+    /// it, and until this time after the option was turned on. Else the
+    /// flakes stand still, so the window does not redraw for them.
+    snow_until: Option<Instant>,
+    record_hovered: bool,
     sidebar_open: bool,
     /// The closed groups, the pinned messages, and the message filter of
     /// the sidebar.
@@ -154,6 +159,8 @@ impl Workspace {
                 .unwrap_or_else(session::default_root),
             // A measurement does not read the settings.
             cold_start_on_record: options.bench.is_none() && settings::load_cold_start_on_record(),
+            snow_until: None,
+            record_hovered: false,
             sidebar_open: true,
             sidebar: SidebarState::new(options.bench.is_none(), window, cx),
             toasts: Toasts::default(),
@@ -764,6 +771,17 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Lets the snow of the frozen Record button fall for one cycle, and
+    /// redraws when it stops.
+    fn let_it_snow(&mut self, cx: &mut Context<Self>) {
+        self.snow_until = Some(Instant::now() + SNOW_CYCLE);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SNOW_CYCLE).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+    }
+
     /// Sends the cold start that the new recording of `setup`'s receiver
     /// asks for, once its file is open.
     pub(super) fn cold_start_after_record(
@@ -867,7 +885,16 @@ impl Workspace {
             // button looks frozen: frost, an icy rim and glow, and a
             // snowflake in place of the red dot.
             let ice = theme::palette(cx).ice;
+            let falling =
+                self.record_hovered || self.snow_until.is_some_and(|until| Instant::now() < until);
             div()
+                .id("frozen-record")
+                .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    this.record_hovered = *hovered;
+                    cx.notify();
+                }))
+                .relative()
+                .overflow_hidden()
                 .rounded_md()
                 .border_1()
                 .border_color(ice.opacity(0.6))
@@ -883,6 +910,9 @@ impl Workspace {
                     spread_radius: px(0.),
                     inset: false,
                 }])
+                // Behind the button, so that the snow does not take its
+                // clicks.
+                .child(snowfall(ice, falling))
                 .child(
                     record
                         .ghost()
@@ -932,6 +962,9 @@ impl Workspace {
                         let _ = workspace.update(cx, |this, cx| {
                             this.cold_start_on_record = !cold_start;
                             let _ = settings::save_cold_start_on_record(!cold_start);
+                            if !cold_start {
+                                this.let_it_snow(cx);
+                            }
                             cx.notify();
                         });
                     });
@@ -1211,6 +1244,62 @@ const TITLE_BAR_LEFT_PADDING: Pixels = if cfg!(target_os = "macos") {
 } else {
     px(12.)
 };
+
+/// The flakes of [`snowfall`]: where each falls across the button, its
+/// size, how many times it falls in one cycle, where in its fall it
+/// starts, and its opacity.
+const FLAKES: [(f32, f32, f32, f32, f32); 7] = [
+    (0.08, 2., 2., 0.10, 0.8),
+    (0.22, 3., 3., 0.55, 0.6),
+    (0.38, 2., 2., 0.80, 0.7),
+    (0.52, 2., 3., 0.25, 0.9),
+    (0.66, 3., 2., 0.45, 0.6),
+    (0.80, 2., 3., 0.70, 0.8),
+    (0.93, 2., 2., 0.95, 0.7),
+];
+
+/// One cycle of [`snowfall`]: each flake falls a whole number of times in
+/// it, so the cycle starts again with no jump.
+const SNOW_CYCLE: Duration = Duration::from_secs(6);
+
+/// Where in the cycle the flakes stand while the snow does not fall.
+const SNOW_AT_REST: f32 = 0.37;
+
+/// The snow in the frozen Record button. While `falling`, one animation
+/// moves all flakes slowly down, at most 20 times per second; else they
+/// stand still and cost no redraw. With the reduced motion setting of the
+/// system, they stand still too.
+fn snowfall(ice: Hsla, falling: bool) -> AnyElement {
+    let layer = div().absolute().inset_0();
+    if !falling {
+        return layer.children(flakes(SNOW_AT_REST, ice)).into_any_element();
+    }
+    layer
+        .with_animation(
+            "record-snow",
+            Animation::new(SNOW_CYCLE).repeat().with_max_fps(20.),
+            // The fall starts where the flakes stood still.
+            move |layer, cycle| layer.children(flakes((cycle + SNOW_AT_REST).fract(), ice)),
+        )
+        .into_any_element()
+}
+
+/// The flakes at `cycle`, from 0 to 1.
+fn flakes(cycle: f32, ice: Hsla) -> [Div; 7] {
+    const HEIGHT: f32 = 26.;
+    FLAKES.map(|(x, size, falls, start, opacity)| {
+        let fall = (cycle * falls + start).fract();
+        let sway = (fall * std::f32::consts::TAU).sin() * 1.5;
+        div()
+            .absolute()
+            .left(relative(x))
+            .ml(px(sway))
+            .top(px(fall * (HEIGHT + size) - size))
+            .size(px(size))
+            .rounded_full()
+            .bg(ice.opacity(opacity))
+    })
+}
 
 fn dot(color: Hsla) -> Div {
     div().size(px(7.)).flex_shrink_0().rounded_full().bg(color)

@@ -59,9 +59,11 @@ The window is laid out as in Zed:
   Warm, and Hot start, and Record or Stop, with a menu that has "Cold start
   first". Each start has its icon: a snowflake for cold, a sun for warm, and
   a flame for hot. While "Cold start first" is on, Record looks frozen: ice
-  frost and rim, and a snowflake in place of the red dot. Each action goes
-  to all live receivers. Drag it by its grip; it stays in the main area. A
-  replay alone has no toolbar.
+  frost and rim, and a snowflake in place of the red dot. Small flakes
+  stand in it, and they fall while the pointer is on the button and for 6 s
+  after the option turns on. Snow that always falls would redraw the window
+  20 times per second. Each action goes to all live receivers. Drag it by
+  its grip; it stays in the main area. A replay alone has no toolbar.
 - **Sidebar** (`app/sidebar.rs`): the open receivers at the top, and below
   them one list of everything the selected receiver can show. Thus each view
   has the same place for all receivers, and the list does not grow with the
