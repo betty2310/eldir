@@ -20,21 +20,37 @@ actions!(receiver, [IdentifyReceiver, AllMessagesOn, RestoreMessages]);
 pub struct ReceiverSetup {
     receiver: Entity<Receiver>,
     setup: MessageSetup,
+    /// The next recording that the setup starts gets a cold start.
+    cold_start_after_record: bool,
     _watch: Subscription,
 }
+
+/// The recording that the setup started wants its cold start now. The
+/// owner of the receiver sends it, so that the restart shows as any other.
+pub struct ColdStartDue;
+
+impl EventEmitter<ColdStartDue> for ReceiverSetup {}
 
 impl ReceiverSetup {
     pub fn new(receiver: Entity<Receiver>, cx: &mut Context<Self>) -> Self {
         let setup = MessageSetup::new(receiver.read(cx).source());
         let watch = cx.observe(&receiver, |this: &mut Self, receiver, cx| {
             let receiver = receiver.read(cx);
-            if let Some(command) = this.setup.on_link(receiver.link()) {
-                receiver.send(command);
+            let Some(command) = this.setup.on_link(receiver.link()) else {
+                return;
+            };
+            let records = matches!(command, Command::StartRecording(_));
+            receiver.send(command);
+            // The reset goes after the start of the recording on the same
+            // channel, so the file holds the restart.
+            if records && std::mem::take(&mut this.cold_start_after_record) {
+                cx.emit(ColdStartDue);
             }
         });
         Self {
             receiver,
             setup,
+            cold_start_after_record: false,
             _watch: watch,
         }
     }
@@ -51,8 +67,10 @@ impl ReceiverSetup {
 
     /// Turns on all messages, then starts the recording into `path` when the
     /// setup ended. The setup reads the configuration before the recording
-    /// starts, so the recorder can copy it to the start of the file.
-    pub fn all_messages_on_then_record(&mut self, path: PathBuf, cx: &App) {
+    /// starts, so the recorder can copy it to the start of the file. With
+    /// `cold_start`, a [`ColdStartDue`] follows the start of the recording.
+    pub fn all_messages_on_then_record(&mut self, path: PathBuf, cold_start: bool, cx: &App) {
+        self.cold_start_after_record = cold_start;
         let command = self.setup.enable_all_then_record(path);
         self.send(command, cx);
     }

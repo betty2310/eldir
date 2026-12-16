@@ -55,9 +55,10 @@ The window is laid out as in Zed:
   an update is available.
 - **Live toolbar** (`app/workspace.rs`): while a live receiver is open, a
   toolbar floats over the panes, as the debug bar of VS Code or Zed does. It
-  has Cold start, Warm start, Hot start, and Record or Stop recording, and
-  each goes to all live receivers. Drag it by its grip; it stays in the
-  main area. A replay alone has no toolbar.
+  is small so that it hides little: a restart button with a menu of Cold,
+  Warm, and Hot start, and Record or Stop, with a menu that has "Cold start
+  first". Each action goes to all live receivers. Drag it by its grip; it
+  stays in the main area. A replay alone has no toolbar.
 - **Sidebar** (`app/sidebar.rs`): the open receivers at the top, and below
   them one list of everything the selected receiver can show. Thus each view
   has the same place for all receivers, and the list does not grow with the

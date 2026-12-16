@@ -456,7 +456,9 @@ impl Workspace {
             .filter(|(_, receiver)| receiver.read(cx).source().is_live())
             .map(|(ix, receiver)| json!({"receiver": ix + 1, "label": receiver.read(cx).label().as_ref()}))
             .collect();
-        self.toggle_recording(cx);
+        // A restart is an action of its own that the user approves, so the
+        // recording of an agent sends none.
+        self.toggle_recording(false, cx);
         Ok(json!({"recording": "starting", "receivers": live}))
     }
 
@@ -472,7 +474,7 @@ impl Workspace {
                 }))
             })
             .collect();
-        self.toggle_recording(cx);
+        self.toggle_recording(false, cx);
         Ok(json!({"recording": "stopped", "files": files}))
     }
 
