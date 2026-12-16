@@ -7,7 +7,7 @@ shows live signal, PVT, and jamming and spoofing state, with one tab per
 receiver. It is written in Rust with
 [GPUI](https://github.com/zed-industries/gpui) and
 [gpui-component](https://longbridge.github.io/gpui-component/), and runs on
-macOS, Linux, and Windows.
+macOS (Apple Silicon), Linux, and Windows.
 
 ## The name
 
@@ -48,10 +48,10 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
   the median and range for each start type. It also shows whether each cold
   start was fresh: no satellite with ephemeris or almanac in the first
   NAV-SAT, unknown leap seconds in the first RXM-RAWX, and a first fix
-  after 10 s or more. Turn on "Cold start first" in the menu next to Record, and
-  Record sends a cold start to each receiver once its file is open, so
-  each file starts from a fresh receiver. You do not need to unplug the
-  receivers between runs.
+  after 10 s or more. Turn on "Cold start first" in the menu next to
+  Record, and Record sends a cold start to each receiver once its file is
+  open, so each file starts from a fresh receiver. You do not need to
+  unplug the receivers between runs.
 - **A timeline of each session.** Each recording folder holds
   `timeline.jsonl` next to the `.ubx` files: one line for each recording
   start and stop, restart, first fix, and start check, with the byte
@@ -184,7 +184,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; WAYLAND_DISPL
 
 Platform needs:
 
-- **macOS:** Xcode command line tools. Shaders compile at startup, so the Metal toolchain is not needed.
+- **macOS:** an Apple Silicon Mac and the Xcode command line tools. Shaders compile at startup, so the Metal toolchain is not needed.
 - **Linux:** a Vulkan driver and these dev packages (Debian/Ubuntu names):
   `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev libfontconfig-dev pkg-config clang`.
   Set `WAYLAND_DISPLAY=` to force X11.
@@ -193,7 +193,7 @@ Platform needs:
 ## Download and release
 
 The [Releases](https://github.com/betty2310/eldir/releases) page has a
-`.dmg` for macOS (Apple Silicon and Intel), a `.zip` for Windows, and a
+`.dmg` for macOS (Apple Silicon only), a `.zip` for Windows, and a
 `.tar.gz` for Linux, with install steps. A version tag such as `v0.2.0`
 builds and publishes them; `docs/RELEASE.md` says how.
 

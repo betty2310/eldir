@@ -2,11 +2,14 @@
 
 | System | File |
 |---|---|
-| macOS 11 or later, Apple Silicon and Intel | `eldir-@VERSION@-macos-universal.dmg` |
+| macOS 11 or later, Apple Silicon (M1 or later) | `eldir-@VERSION@-macos-aarch64.dmg` |
 | Windows 10 or later, x64 | `eldir-@VERSION@-windows-x86_64.zip` |
 | Linux x64 with glibc 2.35 or later (Ubuntu 22.04, Debian 12, and newer) | `eldir-@VERSION@-linux-x86_64.tar.gz` |
 
 `SHA256SUMS.txt` has the SHA-256 checksum of each file.
+
+Eldir does not run on Intel Macs. The last version for Intel Macs is 0.2.1.
+On an Intel Mac, do not install this update.
 
 ## Install
 
