@@ -13,7 +13,9 @@ version is newer (`crates/eldir/src/app/update.rs`). Version > Check for
 updates… checks at once. The repository must stay public, or the app cannot
 read the file. A change to the package names
 must also change the names in the "Write latest.json" step. Each version of
-Eldir reads the file, so keep its keys.
+Eldir reads the file, so keep its keys. Eldir 0.2.1 and earlier read the Mac
+package from `macos-universal`, and later versions read `macos-aarch64`. Both
+keys name the same Apple Silicon package.
 
 ## In-app update
 
@@ -54,7 +56,7 @@ with a higher version from another place, and start the app with
    git push origin v0.2.0
    ```
 
-3. In about 20 minutes, the release is on the Releases page.
+3. In about 15 minutes, the release is on the Releases page.
 
 The workflow stops before it builds when the tag and `Cargo.toml` do not
 agree, and the build stops when `Cargo.lock` has the old version. To try
@@ -71,7 +73,7 @@ run.
 
 | System | Package | Why |
 |---|---|---|
-| macOS | `Eldir.app` in a `.dmg`, one universal binary for Apple Silicon and Intel | A Mac user drags the app from a disk image onto Applications. One file for both chips means no wrong download. macOS 11 or later. |
+| macOS | `Eldir.app` in a `.dmg`, for Apple Silicon only | A Mac user drags the app from a disk image onto Applications. The release job builds only Apple Silicon, so the macOS job takes about 12 minutes instead of 18 for a universal binary. Eldir 0.2.1 was the last version for Intel Macs. macOS 11 or later. |
 | Windows | `eldir.exe` in a `.zip`, with the icon in the exe | The app is one file and keeps no state next to it, so it needs no installer. Unzip and run. |
 | Linux | `.tar.gz` with `bin/`, `share/applications/`, and `share/icons/` | One `tar -C ~/.local --strip-components=1` installs the app, its menu entry, and its icon. Built on Ubuntu 22.04, so it runs on glibc 2.35 and newer. |
 

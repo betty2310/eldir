@@ -41,9 +41,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long the dialog shows the result of a check by hand.
 const RESULT_TIME: Duration = Duration::from_secs(5);
 
-/// The name of the package of this system in `latest.json`.
+/// The name of the package of this system in `latest.json`. Eldir 0.2.1 and
+/// earlier read "macos-universal", which the release job keeps as a second
+/// name of the Apple Silicon package.
 const ASSET: &str = if cfg!(target_os = "macos") {
-    "macos-universal"
+    "macos-aarch64"
 } else if cfg!(target_os = "windows") {
     "windows-x86_64"
 } else {
