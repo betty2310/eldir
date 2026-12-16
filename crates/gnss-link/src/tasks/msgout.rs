@@ -213,7 +213,7 @@ impl MessageSetup {
 
 /// Sends a list of items with VALSET to the RAM layer, 64 items in each
 /// message, and waits for each ACK. More than one message makes one
-/// transaction.
+/// transaction, which an empty message applies.
 ///
 /// The receiver refuses a whole message, or a whole transaction, for one
 /// key it does not take. The ZED-F9K with LAP 1.50 refuses
@@ -230,8 +230,15 @@ struct Writer {
 
 impl Writer {
     fn new(items: &[CfgItem]) -> Self {
+        let mut batches: Vec<Vec<CfgItem>> = items.chunks(MAX_ITEMS).map(<[_]>::to_vec).collect();
+        // The receiver ignores the items of the message that applies a
+        // transaction (HPG 1.51 interface description, 6.6), so the
+        // transaction ends with an empty message.
+        if batches.len() > 1 {
+            batches.push(Vec::new());
+        }
         Self {
-            batches: items.chunks(MAX_ITEMS).map(<[_]>::to_vec).collect(),
+            batches,
             ..Self::default()
         }
     }

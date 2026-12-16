@@ -125,10 +125,14 @@ impl TestReceiver {
                     out.extend(ack(false));
                     return;
                 }
-                if transaction == 1 {
+                if matches!(transaction, 0 | 1) {
                     self.pending.clear();
                 }
-                self.pending.extend(items);
+                // The receiver ignores the items of the message that applies
+                // a transaction (HPG 1.51 interface description, 6.6).
+                if transaction != 3 {
+                    self.pending.extend(items);
+                }
                 if matches!(transaction, 0 | 3) {
                     for (key, value) in self.pending.drain(..) {
                         self.ram.insert(key, value);
@@ -274,10 +278,11 @@ fn turns_all_on_and_restores_when_the_recording_stops(
         .filter(|m| m.protocol() == Protocol::Rtcm)
         .count();
     assert_eq!(wanted.len(), cfg_keys::profile(product).count() - rtcm_usb);
-    // All in the RAM layer, in one transaction of two messages.
+    // All in the RAM layer, in one transaction of two messages. An empty
+    // message applies it.
     assert_eq!(
         receiver.lock().unwrap().valsets,
-        [(0x01, 1, 64), (0x01, 3, changed - 64)]
+        [(0x01, 1, 64), (0x01, 2, changed - 64), (0x01, 3, 0)]
     );
     let saved = setup.summary().unwrap();
     assert_eq!(
