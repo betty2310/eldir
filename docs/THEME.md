@@ -50,15 +50,20 @@ The window is laid out as in Zed:
   The receiver on screen is the one of the selected tab of the focused
   pane, or the one that was selected in the sidebar after that. The picker names it
   with its orb and `overview::badges`, lists the receivers the same way, and
-  has the ways to add one. While a receiver records, a red strip shows its
-  file, the time, and the size. An update button appears on the right when
-  an update is available.
+  has the ways to add one. While a receiver records, a red strip in the
+  middle of the title bar shows its file, the time, and the size. An update
+  button appears on the right when an update is available.
 - **Live toolbar** (`app/workspace.rs`): while a live receiver is open, a
   toolbar floats over the panes, as the debug bar of VS Code or Zed does. It
   is small so that it hides little: a restart button with a menu of Cold,
   Warm, and Hot start, and Record or Stop, with a menu that has "Cold start
-  first". Each action goes to all live receivers. Drag it by its grip; it
-  stays in the main area. A replay alone has no toolbar.
+  first". Each start has its icon: a snowflake for cold, a sun for warm, and
+  a flame for hot. While "Cold start first" is on, Record looks frozen: ice
+  frost and rim, and a snowflake in place of the red dot. Small flakes
+  stand in it, and they fall while the pointer is on the button and for 6 s
+  after the option turns on. Snow that always falls would redraw the window
+  20 times per second. Each action goes to all live receivers. Drag it by
+  its grip; it stays in the main area. A replay alone has no toolbar.
 - **Sidebar** (`app/sidebar.rs`): the open receivers at the top, and below
   them one list of everything the selected receiver can show. Thus each view
   has the same place for all receivers, and the list does not grow with the
@@ -165,6 +170,7 @@ that only Eldir needs with `theme::palette(cx)`.
 | A GNSS constellation | `palette(cx).gnss(gnss)` |
 | The lines of a chart, in order | `palette(cx).series` |
 | The brand orange | `palette(cx).brand`, only for the name and the art |
+| A cold start, such as the frozen Record button | `palette(cx).ice` |
 
 Rules:
 
