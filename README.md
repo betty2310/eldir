@@ -48,7 +48,7 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
   the median and range for each start type. It also shows whether each cold
   start was fresh: no satellite with ephemeris or almanac in the first
   NAV-SAT, unknown leap seconds in the first RXM-RAWX, and a first fix
-  after 10 s or more. Turn on "Cold start first" in the live toolbar, and
+  after 10 s or more. Turn on "Cold start first" in the menu next to Record, and
   Record sends a cold start to each receiver once its file is open, so
   each file starts from a fresh receiver. You do not need to unplug the
   receivers between runs.

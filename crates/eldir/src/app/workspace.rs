@@ -16,11 +16,8 @@ use gnss_link::tasks::reset::ResetKind;
 use gnss_link::{ReceiverConfig, RecordingStatus, Roster, RosterEntry, SourceSpec};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{AppMenuBar, DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _, TitleBar, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -823,61 +820,99 @@ impl Workspace {
             )
             .on_drag(ToolbarDrag, |_, _, _, cx| cx.new(|_| EmptyView));
         let receivers = if live == 1 { "receiver" } else { "receivers" };
-        let scope = h_flex()
-            .id("toolbar-scope")
-            .gap_1p5()
-            .px_1()
-            .text_xs()
-            .text_color(muted)
-            .child(theme::icon(icons::RESET).size(px(14.)).text_color(warning))
-            .child(format!("All live ({live})"))
-            .tooltip(move |window, cx| {
-                Tooltip::new(format!("Each action goes to the {live} live {receivers}"))
-                    .build(window, cx)
-            });
-        let restarts = ResetKind::ALL.map(|kind| {
-            Button::new(kind.label())
-                .ghost()
-                .small()
-                .label(kind.label())
-                .tooltip(reset::clears(kind))
-                .on_click(cx.listener(move |this, _, _, cx| this.reset_receivers(None, kind, cx)))
-        });
-        let cold_start = Switch::new("toolbar-cold-start")
+        let scope: SharedString = format!("All {live} live {receivers}").into();
+        let workspace = cx.entity().downgrade();
+        let chevron = || {
+            gpui_kit::component::Icon::new(IconName::ChevronDown)
+                .size_3()
+                .text_color(muted)
+        };
+        let restart = Button::new("toolbar-restart")
+            .ghost()
             .small()
-            .label("Cold start first")
-            .checked(self.cold_start_on_record)
-            .disabled(recording)
-            .tooltip("Record sends a cold start to each receiver once its file is open")
-            .on_change(cx.listener(|this, on: &bool, _, cx| {
-                this.cold_start_on_record = *on;
-                let _ = settings::save_cold_start_on_record(*on);
-                cx.notify();
-            }));
-        let record = Button::new("toolbar-record").small().on_click(
+            .compact()
+            .tooltip(format!(
+                "Cold, warm, or hot start: {}",
+                scope.to_lowercase()
+            ))
+            .child(theme::icon(icons::RESET).size(px(14.)).text_color(warning))
+            .child(chevron())
+            .dropdown_menu({
+                let workspace = workspace.clone();
+                move |menu: PopupMenu, _, _| {
+                    let mut menu = menu.min_w(px(220.)).label(scope.clone());
+                    for kind in ResetKind::ALL {
+                        let workspace = workspace.clone();
+                        menu = menu.item(reset::menu_item(kind, move |_, _, cx| {
+                            let _ = workspace
+                                .update(cx, |this, cx| this.reset_receivers(None, kind, cx));
+                        }));
+                    }
+                    menu
+                }
+            });
+        let cold_start = self.cold_start_on_record;
+        let record = Button::new("toolbar-record").small().compact().on_click(
             cx.listener(|this, _, _, cx| this.toggle_recording(this.cold_start_on_record, cx)),
         );
         let record = if recording {
             record
                 .danger()
+                .tooltip("Stop recording")
                 .child(div().size(px(8.)).rounded(px(1.5)).bg(danger))
-                .child("Stop recording")
+                .child("Stop")
         } else {
             record
                 .ghost()
-                .tooltip("Record all live receivers")
+                .tooltip(if cold_start {
+                    "Record all live receivers, each from a cold start"
+                } else {
+                    "Record all live receivers"
+                })
                 .child(dot(danger))
                 .child("Record")
+                // The receivers restart when the recording starts.
+                .when(cold_start, |record| {
+                    record.child(theme::icon(icons::RESET).size(px(12.)).text_color(warning))
+                })
         };
+        // The options of the next recording. A running one has none.
+        let record_options = (!recording).then(|| {
+            Button::new("toolbar-record-options")
+                .ghost()
+                .small()
+                .compact()
+                .tooltip("Recording options")
+                .child(chevron())
+                .dropdown_menu(move |menu: PopupMenu, _, _| {
+                    let workspace = workspace.clone();
+                    let item = PopupMenuItem::element(|_, cx| {
+                        v_flex().py_0p5().child("Cold start first").child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Each receiver restarts once its file is open"),
+                        )
+                    })
+                    .checked(cold_start)
+                    .on_click(move |_, _, cx| {
+                        let _ = workspace.update(cx, |this, cx| {
+                            this.cold_start_on_record = !cold_start;
+                            let _ = settings::save_cold_start_on_record(!cold_start);
+                            cx.notify();
+                        });
+                    });
+                    menu.min_w(px(260.)).item(item)
+                })
+        });
         let bounds = self.toolbar_bounds.clone();
         let bar = h_flex()
             .id("live-toolbar")
             .relative()
             .occlude()
-            .flex_wrap()
-            .gap_1()
-            .px_1p5()
-            .py_1()
+            .gap_0p5()
+            .px_1()
+            .py_0p5()
             .rounded_lg()
             .border_1()
             .border_color(theme.border)
@@ -885,11 +920,10 @@ impl Workspace {
             .shadow_lg()
             .text_color(theme.popover_foreground)
             .child(grip)
-            .child(scope)
-            .children(restarts)
-            .child(div().w(px(1.)).h(px(18.)).bg(theme.border))
-            .child(cold_start)
+            .child(restart)
+            .child(div().w(px(1.)).h(px(16.)).mx_0p5().bg(theme.border))
             .child(record)
+            .children(record_options)
             .child(
                 canvas(move |at, _, _| bounds.set(at), |_, _, _, _| {})
                     .absolute()
