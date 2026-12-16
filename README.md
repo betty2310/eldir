@@ -7,7 +7,7 @@ shows live signal, PVT, and jamming and spoofing state, with one tab per
 receiver. It is written in Rust with
 [GPUI](https://github.com/zed-industries/gpui) and
 [gpui-component](https://longbridge.github.io/gpui-component/), and runs on
-macOS, Linux, and Windows.
+macOS (Apple Silicon), Linux, and Windows.
 
 ## The name
 
@@ -178,7 +178,7 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; WAYLAND_DISPL
 
 Platform needs:
 
-- **macOS:** Xcode command line tools. Shaders compile at startup, so the Metal toolchain is not needed.
+- **macOS:** an Apple Silicon Mac and the Xcode command line tools. Shaders compile at startup, so the Metal toolchain is not needed.
 - **Linux:** a Vulkan driver and these dev packages (Debian/Ubuntu names):
   `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb-xkb-dev libvulkan-dev libfontconfig-dev pkg-config clang`.
   Set `WAYLAND_DISPLAY=` to force X11.
@@ -187,7 +187,7 @@ Platform needs:
 ## Download and release
 
 The [Releases](https://github.com/betty2310/eldir/releases) page has a
-`.dmg` for macOS (Apple Silicon and Intel), a `.zip` for Windows, and a
+`.dmg` for macOS (Apple Silicon only), a `.zip` for Windows, and a
 `.tar.gz` for Linux, with install steps. A version tag such as `v0.2.0`
 builds and publishes them; `docs/RELEASE.md` says how.
 

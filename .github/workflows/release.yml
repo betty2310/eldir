@@ -44,6 +44,8 @@ jobs:
             exit 1
           fi
 
+  # Apple Silicon only. macos-latest is an Apple Silicon runner, so the
+  # build is native and needs no other Rust target.
   macos:
     needs: version
     runs-on: macos-latest
@@ -51,10 +53,9 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       # --locked stops a release whose Cargo.lock has the old version.
-      - run: cargo build --release --locked -p eldir --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: cargo build --release --locked -p eldir --target aarch64-apple-darwin
       - run: packaging/macos/package.sh "${{ needs.version.outputs.version }}" dist
       - uses: actions/upload-artifact@v4
         with:
@@ -142,7 +143,8 @@ jobs:
       # The keys of "assets" must match the names that the app looks for, and
       # the app installs a package only when its sha256 matches. Each
       # version of Eldir reads this file, so keep these keys and add new
-      # ones only.
+      # ones only. Version 0.2.1 and earlier read "macos-universal", so it
+      # names the same Apple Silicon package as "macos-aarch64".
       - name: Write latest.json
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases"
@@ -156,13 +158,14 @@ jobs:
             jq -n --arg url "$base/download/v$VERSION/$file" --arg sha256 "$sha" \
               '{url: $url, sha256: $sha256}'
           }
-          mac=$(asset macos-universal.dmg)
+          mac=$(asset macos-aarch64.dmg)
           windows=$(asset windows-x86_64.zip)
           linux=$(asset linux-x86_64.tar.gz)
           jq -n --arg version "$VERSION" --arg notes_url "$base/tag/v$VERSION" \
             --argjson mac "$mac" --argjson windows "$windows" --argjson linux "$linux" \
             '{version: $version, notes_url: $notes_url,
-              assets: {"macos-universal": $mac, "windows-x86_64": $windows, "linux-x86_64": $linux}}' \
+              assets: {"macos-aarch64": $mac, "macos-universal": $mac,
+                       "windows-x86_64": $windows, "linux-x86_64": $linux}}' \
             > dist/latest.json
           cat dist/latest.json
       - name: Keep the release files (no tag)

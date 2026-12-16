@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Packs the release builds for Apple Silicon and Intel into one universal
-# Eldir.app inside a disk image.
+# Packs the Apple Silicon release build into Eldir.app inside a disk image.
+# Eldir does not run on Intel Macs.
 #   packaging/macos/package.sh VERSION OUT_DIR
-# Build both targets first:
-#   cargo build --release -p eldir --target aarch64-apple-darwin --target x86_64-apple-darwin
+# Build first:
+#   cargo build --release -p eldir --target aarch64-apple-darwin
 set -euo pipefail
 
 version="$1"
@@ -15,9 +15,7 @@ stage="$(mktemp -d)"
 app="$stage/Eldir.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 
-lipo -create -output "$app/Contents/MacOS/eldir" \
-  "$target/aarch64-apple-darwin/release/eldir" \
-  "$target/x86_64-apple-darwin/release/eldir"
+cp "$target/aarch64-apple-darwin/release/eldir" "$app/Contents/MacOS/eldir"
 cp "$root/packaging/icons/eldir.icns" "$app/Contents/Resources/"
 sed "s/@VERSION@/$version/g" "$root/packaging/macos/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
@@ -32,7 +30,7 @@ codesign --verify --strict "$app"
 # mounts the image and copies Eldir.app from its top folder
 # (crates/eldir/src/app/update/install.rs).
 ln -s /Applications "$stage/Applications"
-dmg="$out/eldir-$version-macos-universal.dmg"
+dmg="$out/eldir-$version-macos-aarch64.dmg"
 hdiutil create -volname "Eldir $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
 rm -rf "$stage"
 echo "$dmg"
