@@ -242,6 +242,7 @@ fn a_cold_start_during_a_recording_cuts_the_file_where_the_timeline_says() {
             "record_start",
             "reset",
             "first_fix",
+            "start_check",
             "record_stop"
         ]
     );
@@ -250,11 +251,14 @@ fn a_cold_start_during_a_recording_cuts_the_file_where_the_timeline_says() {
     assert_eq!(field(2, "start"), "cold");
     assert_eq!(field(3, "start"), "cold");
     assert_eq!(field(3, "ttff_ms"), TTFF_AFTER_MS);
+    // A first fix in 1.2 s used kept ephemeris: the test receiver does not
+    // clear what a real one does.
+    assert_eq!(field(4, "fresh"), false);
 
     let ubx = std::fs::read(&file).unwrap();
     let offset = |ix: usize| field(ix, "offset").as_u64().unwrap();
     let (reset_at, fix_at) = (offset(2), offset(3));
-    assert_eq!(offset(4), ubx.len() as u64);
+    assert_eq!(offset(5), ubx.len() as u64);
     let statuses = nav_statuses(&ubx);
     let before_restart = |status: &NavStatus| status.ttff_ms == TTFF_BEFORE_MS;
     // Every NAV-STATUS before the reset offset is from before the restart,

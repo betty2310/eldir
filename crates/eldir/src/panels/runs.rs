@@ -17,7 +17,7 @@ use std::time::Duration;
 use gnss_core::state::events::{Event, EventKind, StartType};
 use gnss_core::time::StreamTime;
 use gnss_link::tasks::reset::ResetKind;
-use gnss_link::timeline::{Outcome, Run};
+use gnss_link::timeline::{Freshness, Outcome, Run, StartCheck};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::*;
 
@@ -70,6 +70,7 @@ fn runs_of_file(markers: &[Event]) -> Vec<Run> {
                     at: marker.time,
                     outcome: Outcome::Acquiring,
                     recorded: true,
+                    check: StartCheck::default(),
                 });
             }
             EventKind::FirstFix(ttff_ms) => {
@@ -201,7 +202,9 @@ fn summary_table(spreads: &[Spread], cx: &App) -> Div {
         }))
 }
 
-fn run_rows(runs: &[Run], now: StreamTime, cx: &App) -> Div {
+/// `live` shows whether each cold start was fresh. A replay has no proof
+/// in its runs: the `start_check` lines of its timeline hold it.
+fn run_rows(runs: &[Run], now: StreamTime, live: bool, cx: &App) -> Div {
     let theme = cx.theme();
     let mono = crate::theme::data_font(cx);
     let header = h_flex()
@@ -240,6 +243,13 @@ fn run_rows(runs: &[Run], now: StreamTime, cx: &App) -> Div {
                     .child(kind_label(run.kind)),
             )
             .child(outcome);
+        // Only a cold start must start without saved data.
+        if live && run.kind == Some(ResetKind::Cold) {
+            row = row.children(run.freshness().map(|freshness| match freshness {
+                Freshness::Fresh => chip("Fresh start", theme.success),
+                Freshness::NotFresh(why) => chip(format!("Not fresh: {why}"), theme.danger),
+            }));
+        }
         if !run.recorded {
             row = row.child(
                 div()
@@ -284,7 +294,7 @@ impl Render for RunsPanel {
                 .child(summary_table(&spreads, cx));
         }
         body.child(heading("Restarts, newest first", cx))
-            .child(run_rows(runs, gnss_link::source::now(), cx))
+            .child(run_rows(runs, gnss_link::source::now(), live, cx))
     }
 }
 
@@ -296,7 +306,7 @@ mod tests {
     use gnss_core::state::events::{Event, EventKind, StartType};
     use gnss_core::time::StreamTime;
     use gnss_link::tasks::reset::ResetKind;
-    use gnss_link::timeline::{Outcome, Run};
+    use gnss_link::timeline::{Outcome, Run, StartCheck};
     use std::time::Duration;
 
     fn run(kind: Option<ResetKind>, outcome: Outcome) -> Run {
@@ -305,6 +315,7 @@ mod tests {
             at: StreamTime(0),
             outcome,
             recorded: true,
+            check: StartCheck::default(),
         }
     }
 
