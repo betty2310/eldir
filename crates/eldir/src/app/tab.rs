@@ -20,7 +20,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::empty_state;
-use super::message_setup::ReceiverSetup;
+use super::message_setup::{ColdStartDue, ReceiverSetup};
 use super::panes::{self, Axis, Node, Pane, PaneId, Panes, Place, Side};
 use super::receiver::Receiver;
 use super::reset;
@@ -97,14 +97,20 @@ pub struct OpenReceiver {
     reset_poll: Option<Task<()>>,
     /// Redraws the window when the receiver has news.
     _redraw: Subscription,
+    /// Sends the cold start that a new recording asks for.
+    _cold_start: Subscription,
 }
 
 impl OpenReceiver {
     pub fn new(receiver: Entity<Receiver>, color_ix: usize, cx: &mut Context<Workspace>) -> Self {
+        let setup = cx.new(|cx| ReceiverSetup::new(receiver.clone(), cx));
         Self {
             _redraw: cx.observe(&receiver, |_, _, cx| cx.notify()),
+            _cold_start: cx.subscribe(&setup, |workspace, setup, _: &ColdStartDue, cx| {
+                workspace.cold_start_after_record(&setup, cx);
+            }),
             timeline: cx.new(|cx| Timeline::new(receiver.clone(), cx)),
-            setup: cx.new(|cx| ReceiverSetup::new(receiver.clone(), cx)),
+            setup,
             receiver,
             panels: HashMap::new(),
             color_ix,

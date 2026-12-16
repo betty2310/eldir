@@ -256,6 +256,16 @@ pub fn save_agents(agents: Value) -> std::io::Result<()> {
     write(json!({ "agents": agents }))
 }
 
+/// Whether Record sends a cold start to each receiver once its file is
+/// open, so that each recording starts from a fresh receiver.
+pub fn load_cold_start_on_record() -> bool {
+    read()["cold_start_on_record"].as_bool().unwrap_or(false)
+}
+
+pub fn save_cold_start_on_record(on: bool) -> std::io::Result<()> {
+    write(json!({ "cold_start_on_record": on }))
+}
+
 /// The file as an object; an empty one when there is no file or it is not
 /// valid.
 fn read() -> Value {
