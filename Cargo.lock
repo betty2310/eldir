@@ -1446,7 +1446,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "eldir"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "async-channel",
  "aws-lc-rs",
@@ -2122,11 +2122,11 @@ dependencies = [
 
 [[package]]
 name = "gnss-core"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "gnss-link"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "gnss-core",
  "serde_json",
@@ -2135,7 +2135,7 @@ dependencies = [
 
 [[package]]
 name = "gnss-mcp"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "getrandom 0.4.4",
  "gnss-core",
@@ -8601,7 +8601,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde_json",
 ]
