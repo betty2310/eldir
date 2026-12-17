@@ -79,6 +79,9 @@ pub struct Palette {
     /// The frosty blue of a cold start, such as the Record button that
     /// starts each receiver cold. Readable as text on each surface.
     pub ice: Hsla,
+    /// The warm yellow of the sunny Record button, which starts the
+    /// receivers as they are. Readable as text on each surface.
+    pub sun: Hsla,
 }
 
 impl Global for Palette {}
@@ -121,6 +124,7 @@ impl Palette {
             series: series.try_into().map_err(|_| "series needs 5 colors")?,
             brand: named("brand")?,
             ice: named("ice")?,
+            sun: named("sun")?,
         })
     }
 }

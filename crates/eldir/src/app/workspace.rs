@@ -40,7 +40,7 @@ use crate::agent;
 use crate::cli::Options;
 use crate::harness::Bench;
 use crate::panels::{Group, PanelId};
-use crate::settings;
+use crate::settings::{self, Settings};
 use crate::theme::{self, icons};
 use crate::widgets::format::byte_count;
 
@@ -852,11 +852,13 @@ impl Workspace {
                 }
             });
         let cold_start = self.cold_start_on_record;
-        let record = Button::new("toolbar-record").small().compact().on_click(
-            cx.listener(|this, _, _, cx| this.toggle_recording(this.cold_start_on_record, cx)),
-        );
+        let animate = cx.global::<Settings>().button_animations;
+        let on_record =
+            cx.listener(|this, _, _, cx| this.toggle_recording(this.cold_start_on_record, cx));
+        let record = Button::new("toolbar-record").small().compact();
         let record = if recording {
             record
+                .on_click(on_record)
                 .danger()
                 .tooltip("Stop recording")
                 .child(div().size(px(8.)).rounded(px(1.5)).bg(danger))
@@ -867,37 +869,32 @@ impl Workspace {
             // button looks frozen: frost, an icy rim and glow, and a
             // snowflake in place of the red dot.
             let ice = theme::palette(cx).ice;
-            div()
-                .relative()
-                .overflow_hidden()
-                .rounded_md()
-                .border_1()
-                .border_color(ice.opacity(0.6))
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(ice.opacity(0.30), 0.),
-                    linear_color_stop(ice.opacity(0.08), 1.),
-                ))
-                .shadow(vec![BoxShadow {
-                    color: ice.opacity(0.35),
-                    offset: point(px(0.), px(0.)),
-                    blur_radius: px(6.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
+            tinted(ice)
                 // Behind the button, so that the snow does not take its
                 // clicks.
-                .child(snowfall(ice))
+                .when(animate, |frozen| frozen.child(snowfall(ice)))
                 .child(
                     record
+                        .on_click(on_record)
                         .ghost()
                         .tooltip("Record all live receivers, each from a cold start")
                         .child(reset::icon(ResetKind::Cold, cx).size(px(13.)))
                         .child(div().text_color(ice).child("Record")),
                 )
                 .into_any_element()
+        } else if animate {
+            // The light is the lighter of the sun and the background, so
+            // that it shines in a light theme too, where the sun is dark.
+            let sun = theme::palette(cx).sun;
+            let light = if sun.l > theme.background.l {
+                sun
+            } else {
+                theme.background
+            };
+            sunny_record(sun, light, on_record).into_any_element()
         } else {
             record
+                .on_click(on_record)
                 .ghost()
                 .tooltip("Record all live receivers")
                 .child(dot(danger))
@@ -1216,6 +1213,103 @@ const TITLE_BAR_LEFT_PADDING: Pixels = if cfg!(target_os = "macos") {
 } else {
     px(12.)
 };
+
+/// The look of a Record button that starts the receivers in a special
+/// way: a tint of `color`, a rim, and a glow.
+fn tinted(color: Hsla) -> Div {
+    div()
+        .relative()
+        .overflow_hidden()
+        .rounded_md()
+        .border_1()
+        .border_color(color.opacity(0.6))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(color.opacity(0.30), 0.),
+            linear_color_stop(color.opacity(0.08), 1.),
+        ))
+        .shadow(vec![BoxShadow {
+            color: color.opacity(0.35),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(6.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+}
+
+/// One cycle of the sunny Record button. The sun turns a quarter turn in
+/// it, so its rays come back to where they were, and a band of light
+/// crosses the button once.
+const SUN_CYCLE: Duration = Duration::from_secs(6);
+
+/// The part of [`SUN_CYCLE`] in which the light crosses the button.
+const SUN_SWEEP: f32 = 0.3;
+
+/// The Record button in the sun, when the receivers start as they are: a
+/// warm tint, a sun that turns in place of the red dot, and a band of light
+/// that crosses the button. One animation moves both, so the window redraws
+/// at [`SNOW_FPS`] and not twice as often. The animation makes the button
+/// again each frame, so all of them share the click handler.
+fn sunny_record(
+    sun: Hsla,
+    light: Hsla,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let on_click = Rc::new(on_click);
+    tinted(sun).with_animation(
+        "record-sun",
+        Animation::new(SUN_CYCLE).repeat().with_max_fps(SNOW_FPS),
+        move |frame, cycle| {
+            let on_click = on_click.clone();
+            let sweep = cycle / SUN_SWEEP;
+            frame
+                // At the start of the cycle the light waits, so that with
+                // the reduced motion setting of the system it does not show.
+                .when(sweep > 0. && sweep < 1., |frame| {
+                    frame.child(light_band(sweep, light))
+                })
+                .child(
+                    Button::new("toolbar-record")
+                        .small()
+                        .compact()
+                        .ghost()
+                        .tooltip("Record all live receivers")
+                        .on_click(move |event, window, cx| on_click(event, window, cx))
+                        .child(
+                            theme::icon(icons::WARM)
+                                .size(px(13.))
+                                .text_color(sun)
+                                .rotate(radians(cycle * std::f32::consts::FRAC_PI_2)),
+                        )
+                        .child(div().text_color(sun).child("Record")),
+                )
+        },
+    )
+}
+
+/// The band of light of [`sunny_record`] at `sweep`, from 0 when it comes
+/// in at the left to 1 when it goes out at the right.
+fn light_band(sweep: f32, light: Hsla) -> Div {
+    const WIDTH: f32 = 24.;
+    // Slow at the two sides and fast in the middle.
+    let eased = sweep * sweep * (3. - 2. * sweep);
+    let half = |from: f32, to: f32| {
+        div().flex_1().h_full().bg(linear_gradient(
+            90.,
+            linear_color_stop(light.opacity(from), 0.),
+            linear_color_stop(light.opacity(to), 1.),
+        ))
+    };
+    h_flex()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(relative(eased))
+        .ml(px(-WIDTH * (1. - eased)))
+        .w(px(WIDTH))
+        .child(half(0., 0.5))
+        .child(half(0.5, 0.))
+}
 
 /// The flakes of [`snowfall`]: where each falls across the button, its
 /// size, how many times it falls in one cycle, where in its fall it

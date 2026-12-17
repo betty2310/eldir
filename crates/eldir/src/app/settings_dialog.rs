@@ -445,6 +445,17 @@ impl Render for SettingsView {
                     .child(preview(cx)),
             )
             .child(section("App icon").child(icon_choices(&self.icons, current.app_icon, cx)))
+            .child(
+                section("Animations").child(
+                    Switch::new("button-animations")
+                        .small()
+                        .label("Sun and snow in the Record button")
+                        .checked(current.button_animations)
+                        .on_change(|on, window, cx| {
+                            change(|s| s.button_animations = *on, window, cx)
+                        }),
+                ),
+            )
             .children(
                 agent::status(cx)
                     .map(|status| section("Agents").child(agents(&status, &self.agent_setups, cx))),

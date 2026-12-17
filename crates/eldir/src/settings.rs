@@ -1,7 +1,7 @@
 //! The choices of the user that last from one run to the next: the theme,
-//! the font, the app icon, the layout of the panes, the sidebar choices, and
-//! the update choices, and the agent choices. They are in `settings.json` in
-//! the config folder of the system, such as
+//! the font, the app icon, the button animations, the layout of the panes,
+//! the sidebar choices, the update choices, and the agent choices. They are
+//! in `settings.json` in the config folder of the system, such as
 //! `~/Library/Application Support/eldir` on macOS.
 
 use std::path::PathBuf;
@@ -52,6 +52,9 @@ pub struct Settings {
     pub font_weight: Option<FontWeight>,
     pub font_style: FontStyle,
     pub app_icon: AppIcon,
+    /// Whether the Record button moves: the sun turns, or the snow falls.
+    /// Off, it is still.
+    pub button_animations: bool,
 }
 
 impl Default for Settings {
@@ -64,6 +67,7 @@ impl Default for Settings {
             font_weight: None,
             font_style: FontStyle::default(),
             app_icon: AppIcon::default(),
+            button_animations: true,
         }
     }
 }
@@ -195,6 +199,7 @@ impl Settings {
                 .into_iter()
                 .find(|icon| icon.key() == text_of("app_icon"))
                 .unwrap_or_default(),
+            button_animations: value["button_animations"].as_bool().unwrap_or(true),
         }
     }
 
@@ -207,6 +212,7 @@ impl Settings {
             "font_weight": self.font_weight.map(|w| w.0 as u64),
             "font_style": if self.font_style == FontStyle::Italic { "italic" } else { "normal" },
             "app_icon": self.app_icon.key(),
+            "button_animations": self.button_animations,
         })
     }
 }
@@ -331,16 +337,18 @@ mod tests {
             font_weight: Some(FontWeight::LIGHT),
             font_style: FontStyle::Italic,
             app_icon: AppIcon::Light,
+            button_animations: false,
         };
         assert_eq!(Settings::from_json(&family.to_value().to_string()), family);
 
         let partly = Settings::from_json(
-            r#"{ "theme": "sepia", "font": 12, "dark_theme": 3, "app_icon": "blue" }"#,
+            r#"{ "theme": "sepia", "font": 12, "dark_theme": 3, "app_icon": "blue", "button_animations": "no" }"#,
         );
         assert_eq!(partly.theme, ThemeChoice::System);
         assert_eq!(partly.app_icon, AppIcon::Dark);
         assert_eq!(partly.dark_theme, Settings::default().dark_theme);
         assert_eq!(partly.font, FontChoice::JetBrainsMono);
+        assert!(partly.button_animations);
         assert_eq!(Settings::from_json("not json"), Settings::default());
     }
 
