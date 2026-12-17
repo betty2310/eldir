@@ -59,11 +59,15 @@ The window is laid out as in Zed:
   Warm, and Hot start, and Record or Stop, with a menu that has "Cold start
   first". Each start has its icon: a snowflake for cold, a sun for warm, and
   a flame for hot. While "Cold start first" is on, Record looks frozen: ice
-  frost and rim, and a snowflake in place of the red dot. Small flakes
-  stand in it, and they fall while the pointer is on the button and for 6 s
-  after the option turns on. Snow that always falls would redraw the window
-  20 times per second. Each action goes to all live receivers. Drag it by
-  its grip; it stays in the main area. A replay alone has no toolbar.
+  frost and rim, and a snowflake in place of the red dot. Small flakes fall
+  in it all the time. While it is off, Record is in the sun: a warm tint, a
+  sun that turns in place of the red dot, and a band of light that crosses
+  the button every 6 seconds. Both move at 12 frames per second, and stand
+  still with the reduced motion setting of the system. The "Animations"
+  switch in Settings turns both off: then the sun look is the plain red dot,
+  and the frozen look has no flakes. Each action goes to all live
+  receivers. Drag it by its grip; it stays in the main area. A replay alone
+  has no toolbar.
 - **Sidebar** (`app/sidebar.rs`): the open receivers at the top, and below
   them one list of everything the selected receiver can show. Thus each view
   has the same place for all receivers, and the list does not grow with the
@@ -171,6 +175,7 @@ that only Eldir needs with `theme::palette(cx)`.
 | The lines of a chart, in order | `palette(cx).series` |
 | The brand orange | `palette(cx).brand`, only for the name and the art |
 | A cold start, such as the frozen Record button | `palette(cx).ice` |
+| The sunny Record button, which starts the receivers as they are | `palette(cx).sun` |
 
 Rules:
 
