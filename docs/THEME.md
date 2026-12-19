@@ -41,8 +41,9 @@ changes at once when the user changes the theme.
 
 The window is laid out as in Zed:
 
-- **Menus** (`main.rs`): File (Open recording…, Cmd-O), Settings, and
-  Version. macOS shows them in its menu bar. On Windows and Linux the title
+- **Menus** (`main.rs`): File (Connect receiver…, F2; Open recording…,
+  Cmd-O; Go to view…; Start or stop recording; Disconnect all live
+  receivers), Settings, and Version. macOS shows them in its menu bar. On Windows and Linux the title
   bar draws them at its left (gpui-component's `AppMenuBar`).
 - **Title bar** (`app/workspace.rs`): one flat `theme.title_bar` color, as
   in Zed. At the left are the menus on Windows and Linux and the receiver
@@ -56,8 +57,10 @@ The window is laid out as in Zed:
 - **Live toolbar** (`app/workspace.rs`): while a live receiver is open, a
   toolbar floats over the panes, as the debug bar of VS Code or Zed does. It
   is small so that it hides little: a restart button with a menu of Cold,
-  Warm, and Hot start, and Record or Stop, with a menu that has "Cold start
-  first". Each start has its icon: a snowflake for cold, a sun for warm, and
+  Warm, and Hot start, Record or Stop, with a menu that has "Cold start
+  first", and Disconnect, which closes all live receivers and keeps the
+  replays. During a recording, Disconnect asks first, then stops the
+  recording before it closes the receivers. Each start has its icon: a snowflake for cold, a sun for warm, and
   a flame for hot. While "Cold start first" is on, Record looks frozen: ice
   frost and rim, and a snowflake in place of the red dot. Small flakes fall
   in it all the time. While it is off, Record is in the sun: a warm tint, a
@@ -127,10 +130,17 @@ source opens again, the saved panes come back with its tabs; the tabs of
 receivers that are not open are left out, and an empty pane closes. A run
 with `--panel` or `--bench` starts without the saved panes.
 
-The keys of the panes are Zed's. Cmd is Ctrl on Linux and Windows.
+The keys of the panes are Zed's. Cmd is Ctrl on Linux and Windows. The
+menus and the tooltips show the keys of their actions. On a Mac laptop, F2
+needs the fn key unless the keyboard settings make F1, F2 standard keys.
 
 | Action | Keys |
 |---|---|
+| Connect receiver | F2 |
+| Open recording | Cmd-O |
+| Start or stop recording | Cmd-Shift-R |
+| Disconnect all live receivers | Cmd-Shift-D |
+| Settings | Cmd-, |
 | Split right | Cmd-\\ |
 | Split left, up, down, right | Cmd-K, then an arrow |
 | Compare the view in all receivers | Cmd-K C |

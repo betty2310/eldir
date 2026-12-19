@@ -24,7 +24,11 @@ mod update;
 mod workspace;
 
 pub use quick_open::OpenQuickOpen;
-pub use workspace::{CheckForUpdates, OpenAbout, OpenRecording, OpenSettings, Workspace};
+pub use recording::ToggleRecording;
+pub use workspace::{
+    CheckForUpdates, ConnectReceiver, DisconnectAll, OpenAbout, OpenRecording, OpenSettings,
+    Workspace,
+};
 
 /// The keys of the panes and of quick open.
 pub fn bind_keys(cx: &mut gpui_kit::App) {
