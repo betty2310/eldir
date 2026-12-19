@@ -3,6 +3,7 @@
 //! one, the panes of the main area with their tabs, and the status bar.
 //! While a live receiver is open, a toolbar floats over the panes with the
 //! actions for all live receivers, as the debug bar of VS Code does.
+//! `main.rs` binds the keys of the actions below and puts them in the menus.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -14,10 +15,12 @@ use gnss_link::session::{self, Session};
 use gnss_link::source;
 use gnss_link::tasks::reset::ResetKind;
 use gnss_link::{ReceiverConfig, RecordingStatus, Roster, RosterEntry, SourceSpec};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::menu::{AppMenuBar, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, IconName, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -47,7 +50,14 @@ use crate::widgets::format::byte_count;
 // The items of the menus, and About in the app menu of macOS (`main.rs`).
 actions!(
     eldir,
-    [OpenRecording, OpenSettings, CheckForUpdates, OpenAbout]
+    [
+        ConnectReceiver,
+        OpenRecording,
+        DisconnectAll,
+        OpenSettings,
+        CheckForUpdates,
+        OpenAbout
+    ]
 );
 
 /// Where the floating toolbar starts: centered, below the tab bars.
@@ -800,7 +810,7 @@ impl Workspace {
     }
 
     /// The toolbar for all live receivers that floats over the panes: a cold,
-    /// warm, or hot start, and the recording. Its grip moves it.
+    /// warm, or hot start, the recording, and disconnect. Its grip moves it.
     fn live_toolbar(&self, live: usize, recording: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let (warning, danger, muted) = (theme.warning, theme.danger, theme.muted_foreground);
@@ -821,6 +831,17 @@ impl Workspace {
             .on_drag(ToolbarDrag, |_, _, _, cx| cx.new(|_| EmptyView));
         let receivers = if live == 1 { "receiver" } else { "receivers" };
         let scope: SharedString = format!("All {live} live {receivers}").into();
+        let disconnect = Button::new("toolbar-disconnect")
+            .ghost()
+            .small()
+            .compact()
+            .tooltip_with_action(
+                format!("Disconnect {}", scope.to_lowercase()),
+                &DisconnectAll,
+                None,
+            )
+            .child(theme::icon(icons::UNPLUG).size(px(14.)).text_color(danger))
+            .on_click(cx.listener(|this, _, window, cx| this.disconnect_all(window, cx)));
         let workspace = cx.entity().downgrade();
         let chevron = || {
             gpui_kit::component::Icon::new(IconName::ChevronDown)
@@ -860,7 +881,7 @@ impl Workspace {
             record
                 .on_click(on_record)
                 .danger()
-                .tooltip("Stop recording")
+                .tooltip_with_action("Stop recording", &ToggleRecording, None)
                 .child(div().size(px(8.)).rounded(px(1.5)).bg(danger))
                 .child("Stop")
                 .into_any_element()
@@ -877,7 +898,11 @@ impl Workspace {
                     record
                         .on_click(on_record)
                         .ghost()
-                        .tooltip("Record all live receivers, each from a cold start")
+                        .tooltip_with_action(
+                            "Record all live receivers, each from a cold start",
+                            &ToggleRecording,
+                            None,
+                        )
                         .child(reset::icon(ResetKind::Cold, cx).size(px(13.)))
                         .child(div().text_color(ice).child("Record")),
                 )
@@ -896,7 +921,7 @@ impl Workspace {
             record
                 .on_click(on_record)
                 .ghost()
-                .tooltip("Record all live receivers")
+                .tooltip_with_action("Record all live receivers", &ToggleRecording, None)
                 .child(dot(danger))
                 .child("Record")
                 .into_any_element()
@@ -941,6 +966,7 @@ impl Workspace {
                 })
         });
         let bounds = self.toolbar_bounds.clone();
+        let divider = || div().w(px(1.)).h(px(16.)).mx_0p5().bg(theme.border);
         let bar = h_flex()
             .id("live-toolbar")
             .relative()
@@ -956,9 +982,11 @@ impl Workspace {
             .text_color(theme.popover_foreground)
             .child(grip)
             .child(restart)
-            .child(div().w(px(1.)).h(px(16.)).mx_0p5().bg(theme.border))
+            .child(divider())
             .child(record)
             .children(record_options)
+            .child(divider())
+            .child(disconnect)
             .child(
                 canvas(move |at, _, _| bounds.set(at), |_, _, _, _| {})
                     .absolute()
@@ -1041,6 +1069,63 @@ impl Workspace {
         self.after_pane_change(cx);
     }
 
+    /// Closes each live receiver, and keeps the file replays. During a
+    /// recording it asks first, because it ends the recording of all of
+    /// them.
+    fn disconnect_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !recording::is_recording(&self.receivers(), cx) {
+            return self.close_live(cx);
+        }
+        let workspace = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let workspace = workspace.clone();
+            alert
+                .confirm()
+                .title("Stop the recording and disconnect?")
+                .description(
+                    "Eldir stops the recording and saves its files, \
+                     then closes all live receivers. File replays stay open.",
+                )
+                .ok_text("Stop and disconnect")
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text("Keep recording")
+                .on_ok(move |_, _, cx| {
+                    let _ = workspace.update(cx, |this, cx| {
+                        // Stops it, as the Stop button does, so that each
+                        // file and the session timeline end as usual.
+                        if recording::is_recording(&this.receivers(), cx) {
+                            this.toggle_recording(false, cx);
+                        }
+                        this.close_live(cx);
+                    });
+                    true
+                })
+        });
+    }
+
+    /// Closes each live receiver and its tabs.
+    fn close_live(&mut self, cx: &mut Context<Self>) {
+        let live: Vec<usize> = (0..self.open.len())
+            .filter(|&ix| self.open[ix].receiver().read(cx).source().is_live())
+            .collect();
+        if live.is_empty() {
+            self.toasts
+                .push(toasts::info("Disconnect", "No live receiver is open."));
+            return cx.notify();
+        }
+        // From the last, so that each index still names its receiver.
+        for &ix in live.iter().rev() {
+            self.close_receiver(ix, cx);
+        }
+        let receivers = match live.len() {
+            1 => "1 live receiver".to_owned(),
+            count => format!("{count} live receivers"),
+        };
+        self.toasts
+            .push(toasts::info("Disconnected", format!("Closed {receivers}.")));
+        cx.notify();
+    }
+
     /// The button that names the receiver on screen and opens the list of
     /// receivers and the ways to add one.
     fn receiver_picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1062,6 +1147,11 @@ impl Workspace {
             })
             .collect();
         let active = self.active;
+        let any_live = self
+            .open
+            .iter()
+            .any(|open| open.receiver().read(cx).source().is_live());
+        let focus = self.focus_handle.clone();
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 
@@ -1082,13 +1172,11 @@ impl Workspace {
 
         let workspace = cx.entity().downgrade();
         button.dropdown_menu(move |menu: PopupMenu, _, _| {
-            let act = |run: fn(&mut Workspace, &mut Context<Workspace>)| {
-                let workspace = workspace.clone();
-                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                    let _ = workspace.update(cx, run);
-                }
-            };
-            let mut menu = menu.min_w(px(300.)).label("Receivers");
+            // The items run the actions of the keys, so they show the keys.
+            let mut menu = menu
+                .min_w(px(300.))
+                .action_context(focus.clone())
+                .label("Receivers");
             for (ix, (label, identity, summary, color, mode)) in receivers.iter().enumerate() {
                 let (label, identity) = (label.clone(), identity.clone());
                 let (summary, color, mode) = (summary.clone(), *color, *mode);
@@ -1113,13 +1201,11 @@ impl Workspace {
             }
             menu = menu
                 .separator()
-                .item(PopupMenuItem::new("Connect receiver…").on_click({
-                    let workspace = workspace.clone();
-                    move |_, window, cx| {
-                        let _ = workspace.update(cx, |this, cx| this.open_connect(window, cx));
-                    }
-                }))
-                .item(PopupMenuItem::new("Open recording…").on_click(act(Self::open_files)));
+                .menu("Connect receiver…", Box::new(ConnectReceiver))
+                .menu("Open recording…", Box::new(OpenRecording));
+            if any_live {
+                menu = menu.menu("Disconnect all live receivers", Box::new(DisconnectAll));
+            }
             // The actions of one receiver are in the menu of its sidebar
             // row.
             menu
@@ -1273,7 +1359,7 @@ fn sunny_record(
                         .small()
                         .compact()
                         .ghost()
-                        .tooltip("Record all live receivers")
+                        .tooltip_with_action("Record all live receivers", &ToggleRecording, None)
                         .on_click(move |event, window, cx| on_click(event, window, cx))
                         .child(
                             theme::icon(icons::WARM)
@@ -1520,6 +1606,11 @@ impl Render for Workspace {
                             "Serial · TCP",
                             true,
                         )
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Connect receiver")
+                                .action(&ConnectReceiver, None)
+                                .build(window, cx)
+                        })
                         .on_click(cx.listener(|this, _, window, cx| this.open_connect(window, cx))),
                     )
                     .child(
@@ -1530,6 +1621,11 @@ impl Render for Workspace {
                             ".ubx",
                             false,
                         )
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Open recording")
+                                .action(&OpenRecording, None)
+                                .build(window, cx)
+                        })
                         .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
                     );
                 div().flex_1().min_h_0().child(empty_state::start_page(
@@ -1559,6 +1655,12 @@ impl Render for Workspace {
                 this.toggle_recording(this.cold_start_on_record, cx)
             }))
             .on_action(cx.listener(|this, _: &OpenRecording, _, cx| this.open_files(cx)))
+            .on_action(
+                cx.listener(|this, _: &ConnectReceiver, window, cx| this.open_connect(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &DisconnectAll, window, cx| this.disconnect_all(window, cx)),
+            )
             .on_action(
                 cx.listener(|this, _: &OpenQuickOpen, window, cx| this.open_quick_open(window, cx)),
             )

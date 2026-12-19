@@ -51,6 +51,7 @@ pub mod icons {
     pub const COLD: &[u8] = include_bytes!("../../assets/icons/snowflake.svg");
     pub const WARM: &[u8] = include_bytes!("../../assets/icons/sun.svg");
     pub const HOT: &[u8] = include_bytes!("../../assets/icons/flame.svg");
+    pub const UNPLUG: &[u8] = include_bytes!("../../assets/icons/unplug.svg");
 }
 
 pub fn icon(svg: &[u8]) -> Icon {

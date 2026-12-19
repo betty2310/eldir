@@ -18,7 +18,10 @@ mod widgets;
 use std::rc::Rc;
 use std::time::Instant;
 
-use app::{CheckForUpdates, OpenAbout, OpenQuickOpen, OpenRecording, OpenSettings};
+use app::{
+    CheckForUpdates, ConnectReceiver, DisconnectAll, OpenAbout, OpenQuickOpen, OpenRecording,
+    OpenSettings, ToggleRecording,
+};
 use gpui_kit::component::GlobalState;
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;
@@ -85,8 +88,13 @@ fn main() {
 fn init_menus(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     // `secondary` is Cmd on macOS and Ctrl elsewhere. Only `load` reads it.
+    // No system of the three takes these keys. On a Mac laptop, F2 needs
+    // the fn key, unless the keyboard settings make F1, F2 standard keys.
     let mut keys: Vec<(&str, Box<dyn Action>)> = vec![
+        ("f2", Box::new(ConnectReceiver)),
         ("secondary-o", Box::new(OpenRecording)),
+        ("secondary-shift-r", Box::new(ToggleRecording)),
+        ("secondary-shift-d", Box::new(DisconnectAll)),
         ("secondary-,", Box::new(OpenSettings)),
     ];
     if !cfg!(target_os = "windows") {
@@ -116,8 +124,12 @@ fn init_menus(cx: &mut App) {
         ]);
     }
     let mut file = vec![
+        MenuItem::action("Connect receiver…", ConnectReceiver),
         MenuItem::action("Open recording…", OpenRecording),
         MenuItem::action("Go to view…", OpenQuickOpen),
+        MenuItem::separator(),
+        MenuItem::action("Start or stop recording", ToggleRecording),
+        MenuItem::action("Disconnect all live receivers", DisconnectAll),
     ];
     if !cfg!(target_os = "macos") {
         file.extend([MenuItem::separator(), MenuItem::action("Quit", Quit)]);
