@@ -22,9 +22,9 @@ Each source opens in its own tab.
   --tcp HOST:PORT       Connect to a receiver behind a TCP socket
   --serial PORT[@BAUD]  Connect to a serial port (default 115200 baud)
   --record DIR          Record all live receivers into a new folder in DIR
-  --panel NAME          Show this panel first: pvt, sky, signals, raw,
-                        security, spectrum, charts, messages, console, or
-                        health
+  --panel NAME          Show this panel first: pvt, motion, sky, signals,
+                        raw, security, spectrum, charts, messages, console,
+                        or health
   --compare             Show the first panel of all receivers side by side
 
 Measurement, used by `cargo xtask proof`:

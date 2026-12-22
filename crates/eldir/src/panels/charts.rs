@@ -22,17 +22,17 @@ use crate::theme::palette;
 use crate::widgets::chart::{
     Band, ChartLine, Scale, TimeChart, linear_scale, time_chart, unit_label,
 };
-use crate::widgets::layout::{heading, panel_body, placeholder};
+use crate::widgets::layout::{heading, panel_body, placeholder, swatch};
 use crate::widgets::sky_plot::gnss_name;
 
 /// The time spans the user can pick, in seconds.
-const SPANS: [(f64, &str); 4] = [
+pub(super) const SPANS: [(f64, &str); 4] = [
     (60., "1 min"),
     (300., "5 min"),
     (900., "15 min"),
     (3600., "1 h"),
 ];
-const DEFAULT_SPAN_S: f64 = 300.;
+pub(super) const DEFAULT_SPAN_S: f64 = 300.;
 /// A chart fills the height of its panel; in "All charts" the charts share
 /// it, so that all of them show at once. A chart alone thus fits a short
 /// pane, such as one of four. Below this height for each chart, the panel
@@ -493,17 +493,6 @@ fn alert_bands(
         }
     }
     bands
-}
-
-/// A small color square with its name.
-fn swatch(color: Hsla, text: impl Into<SharedString>, cx: &App) -> Div {
-    h_flex()
-        .gap_1()
-        .items_center()
-        .text_xs()
-        .text_color(cx.theme().muted_foreground)
-        .child(div().size(px(8.)).rounded_sm().bg(color))
-        .child(text.into())
 }
 
 #[cfg(test)]

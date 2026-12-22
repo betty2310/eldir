@@ -14,6 +14,7 @@ pub mod charts;
 pub mod console;
 pub mod health;
 pub mod messages;
+pub mod motion;
 pub mod pvt;
 pub mod raw;
 pub mod runs;
@@ -40,6 +41,8 @@ pub enum Group {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PanelId {
     Pvt,
+    /// Whether the position is static or moves, and how.
+    Motion,
     Sky,
     Signals,
     /// The RXM-RAWX measurements, one row for each signal.
@@ -60,8 +63,9 @@ pub enum PanelId {
 
 impl PanelId {
     /// The panels with a fixed place in the sidebar.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Pvt,
+        Self::Motion,
         Self::Sky,
         Self::Signals,
         Self::Raw,
@@ -83,6 +87,7 @@ impl PanelId {
     pub fn title(&self) -> SharedString {
         match self {
             Self::Pvt => "Position (PVT)".into(),
+            Self::Motion => "Motion".into(),
             Self::Sky => "Sky plot".into(),
             Self::Signals => "Signals".into(),
             Self::Raw => "Raw measurements".into(),
@@ -100,6 +105,7 @@ impl PanelId {
     pub fn group(&self) -> Group {
         match self {
             Self::Pvt
+            | Self::Motion
             | Self::Sky
             | Self::Signals
             | Self::Raw
@@ -117,6 +123,7 @@ impl PanelId {
     pub fn key(&self) -> &'static str {
         match self {
             Self::Pvt => "pvt",
+            Self::Motion => "motion",
             Self::Sky => "sky",
             Self::Signals => "signals",
             Self::Raw => "raw",
@@ -138,6 +145,7 @@ impl PanelId {
     pub fn build(&self, receiver: Entity<Receiver>, cx: &mut App) -> AnyView {
         match self {
             Self::Pvt => cx.new(|cx| pvt::PvtPanel::new(receiver, cx)).into(),
+            Self::Motion => cx.new(|cx| motion::MotionPanel::new(receiver, cx)).into(),
             Self::Sky => cx.new(|cx| sky::SkyPanel::new(receiver, cx)).into(),
             Self::Signals => cx.new(|cx| signals::SignalsPanel::new(receiver, cx)).into(),
             Self::Raw => cx.new(|cx| raw::RawPanel::new(receiver, cx)).into(),

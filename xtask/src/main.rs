@@ -38,9 +38,9 @@ const RECORDINGS: [&str; 4] = [
 ];
 
 /// The panels to capture, by their `--panel` name.
-const PANELS: [&str; 10] = [
-    "pvt", "sky", "signals", "raw", "security", "spectrum", "charts", "messages", "console",
-    "health",
+const PANELS: [&str; 11] = [
+    "pvt", "motion", "sky", "signals", "raw", "security", "spectrum", "charts", "messages",
+    "console", "health",
 ];
 
 /// Compare of the sky plot: one pane for each receiver, in a 2×2 grid.

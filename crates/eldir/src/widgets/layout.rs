@@ -110,3 +110,14 @@ pub fn chip(text: impl Into<SharedString>, color: Hsla) -> Div {
         .text_color(color)
         .child(text.into())
 }
+
+/// A small color square with its name.
+pub fn swatch(color: Hsla, text: impl Into<SharedString>, cx: &App) -> Div {
+    h_flex()
+        .gap_1()
+        .items_center()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .child(div().size(px(8.)).rounded_sm().bg(color))
+        .child(text.into())
+}

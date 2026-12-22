@@ -20,6 +20,8 @@ const LEFT: f32 = 66.;
 const BOTTOM: f32 = 22.;
 const TOP: f32 = 8.;
 const RIGHT: f32 = 14.;
+/// Room for one time label, such as "−15 min", and a space.
+const TIME_LABEL_WIDTH: f64 = 56.;
 /// Time steps that read well, in seconds.
 const TIME_STEPS: [f64; 12] = [
     1., 2., 5., 10., 15., 30., 60., 120., 300., 600., 1800., 3600.,
@@ -222,7 +224,9 @@ fn paint(
         window,
     );
 
-    let step = time_step(span);
+    // A narrow chart, such as one in a small pane, has room for fewer.
+    let labels = (f64::from(right - left) / TIME_LABEL_WIDTH).clamp(1., 6.);
+    let step = time_step(span, labels);
     let mut ago = 0.;
     while ago <= span {
         let x = right - (right - left) * (ago / span) as f32;
@@ -330,11 +334,12 @@ fn paint_path(path: Option<PathBuilder>, color: Hsla, window: &mut Window) {
     }
 }
 
-/// The smallest step that puts at most 6 time labels on the axis.
-fn time_step(span_s: f64) -> f64 {
+/// The smallest step that divides the axis in at most `parts`, with a time
+/// label at each.
+fn time_step(span_s: f64, parts: f64) -> f64 {
     TIME_STEPS
         .into_iter()
-        .find(|step| span_s / step <= 6.)
+        .find(|step| span_s / step <= parts)
         .unwrap_or(3600.)
 }
 
@@ -380,9 +385,10 @@ mod tests {
 
     #[test]
     fn picks_a_round_time_step_for_at_most_six_labels() {
-        assert_eq!(time_step(10.), 2.);
-        assert_eq!(time_step(300.), 60.);
-        assert_eq!(time_step(600.), 120.);
+        assert_eq!(time_step(10., 6.), 2.);
+        assert_eq!(time_step(300., 6.), 60.);
+        assert_eq!(time_step(600., 6.), 120.);
+        assert_eq!(time_step(300., 3.4), 120.);
     }
 
     const NS: [(f64, &str); 3] = [(1., "ns"), (1e3, "µs"), (1e6, "ms")];

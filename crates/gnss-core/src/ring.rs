@@ -75,6 +75,25 @@ impl<T: Clone> Ring<T> {
         self.chunks.back()?.last()
     }
 
+    /// Changes the newest item. A copy of the ring keeps the old one.
+    pub fn last_mut(&mut self) -> Option<&mut T> {
+        Arc::make_mut(self.chunks.back_mut()?).last_mut()
+    }
+
+    /// The index of the first item for which `before` is false, or the
+    /// length. The items must be sorted by it, as for a slice.
+    pub fn partition_point(&self, before: impl Fn(&T) -> bool) -> usize {
+        let (mut low, mut high) = (0, self.len);
+        while low < high {
+            let mid = low + (high - low) / 2;
+            match self.get(mid) {
+                Some(item) if before(item) => low = mid + 1,
+                _ => high = mid,
+            }
+        }
+        low
+    }
+
     /// Oldest item first.
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = &T> + '_ {
         self.chunks.iter().enumerate().flat_map(move |(ix, chunk)| {
@@ -115,8 +134,13 @@ mod tests {
         (0..300u32).for_each(|n| ring.push(n));
         let copy = ring.clone();
         (300..700u32).for_each(|n| ring.push(n));
+        *ring.last_mut().unwrap() = 1000;
 
         assert!(copy.iter().copied().eq(0..300));
-        assert!(ring.iter().copied().eq(0..700));
+        assert!(ring.iter().copied().eq((0..699).chain([1000])));
+
+        let copy = ring.clone();
+        *ring.last_mut().unwrap() = 1;
+        assert_eq!(copy.last(), Some(&1000));
     }
 }

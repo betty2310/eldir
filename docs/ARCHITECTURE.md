@@ -193,6 +193,7 @@ Paths are below `crates/`. `core` is `gnss-core/src`, `link` is
 | 13. Update | `app/app/update.rs`, `app/app/update/`, the "Write latest.json" step of `.github/workflows/release.yml` | nothing |
 | 14. Reset | `link/tasks/reset.rs`, `app/app/reset.rs`, `app/panels/runs.rs` | slice 2, to turn the messages on again after a restart |
 | 15. Agent | `link/roster.rs`, all of `gnss-mcp/`, `app/agent.rs`, `app/app/agent_actions.rs`, `eldir/tests/mcp.rs`, the Agents section of `app/app/settings_dialog.rs` | nothing. Each tool reads the stores of the other slices, and each action calls a function of slice 1, 2, 3, or 14. |
+| 16. Motion | `core/state/motion.rs`, `app/panels/motion.rs` | slice 5 for the decoders, slice 9 for the time spans |
 
 ## Proof
 
