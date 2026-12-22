@@ -59,10 +59,16 @@ The serial source is not tested with a receiver yet. `docs/ARCHITECTURE.md` says
   replay marks each restart (C, W, H) and its time to first fix on the
   timeline. In an older recording without the file, it finds the restarts
   from NAV-STATUS and marks them R.
-- **Live views that also play files.** Message monitor, PVT panel, sky plot,
-  C/N0 per signal, raw measurements (RXM-RAWX), signal security (SEC-SIG,
-  SEC-SIGLOG, MON-RF), spectrum (MON-SPAN), time charts, and a replay
-  timeline.
+- **Live views that also play files.** Message monitor, PVT panel, motion,
+  sky plot, C/N0 per signal, raw measurements (RXM-RAWX), signal security
+  (SEC-SIG, SEC-SIGLOG, MON-RF), spectrum (MON-SPAN), time charts, and a
+  replay timeline.
+- **See if the position is static or moves, with no map.** The Motion view
+  compares the position with the Doppler velocity. It says "Moving" when the
+  velocity shows it, "Drifting" when the position moves but the velocity says
+  still, and "Jumped" after a large step that the velocity does not explain.
+  It also shows how far the position wanders from its mean or from a point
+  that you set.
 - **One tab per receiver,** with a bar that shows the fix, RTK, jamming,
   spoofing, and recording state of every receiver.
 - **An agent can inspect and operate the receivers.** `eldir mcp` is an

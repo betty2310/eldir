@@ -29,15 +29,7 @@ pub type Series = Ring<Sample>;
 /// all samples are before it. The stream clock does not go back, so the
 /// samples are in time order and a chart finds its window without a scan.
 pub fn first_at_or_after(series: &Series, time: StreamTime) -> usize {
-    let (mut low, mut high) = (0, series.len());
-    while low < high {
-        let mid = low + (high - low) / 2;
-        match series.get(mid) {
-            Some(sample) if sample.time < time => low = mid + 1,
-            _ => high = mid,
-        }
-    }
-    low
+    series.partition_point(|sample| sample.time < time)
 }
 
 /// One signal of NAV-SIG.

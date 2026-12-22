@@ -12,6 +12,7 @@ pub mod device;
 pub mod events;
 pub mod health;
 pub mod messages;
+pub mod motion;
 pub mod packets;
 pub mod pvt;
 pub mod raw;
@@ -43,6 +44,7 @@ pub struct ReceiverState {
     pub messages: messages::MessageStore,
     pub packets: packets::PacketStore,
     pub pvt: pvt::PvtStore,
+    pub motion: motion::MotionStore,
     pub sky: sky::SkyStore,
     pub signals: signals::SignalStore,
     pub raw: raw::RawStore,
@@ -59,6 +61,7 @@ impl ReceiverState {
         self.messages.apply(cx);
         self.packets.apply(cx);
         self.pvt.apply(cx);
+        self.motion.apply(cx);
         self.sky.apply(cx);
         self.signals.apply(cx);
         self.raw.apply(cx);
